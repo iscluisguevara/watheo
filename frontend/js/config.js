@@ -2,9 +2,9 @@
  * ============================================================================
  * WATHEO - Configuración del Cliente Frontend (/frontend/js/config.js)
  * ============================================================================
- * Centraliza las rutas hacia el Backend API y los recursos estáticos para que
- * el frontend funcione tanto en el mismo servidor como desplegado en dominios
- * separados en internet (ej. Netlify/Vercel + VPS/Cloud).
+ * Centraliza los endpoints del Backend API (SQL Server) para que toda la
+ * interfaz (dashboards, gráficas, KPIs, alertas y parámetros de cultivo)
+ * consuma únicamente datos reales de la base de datos.
  */
 
 (function (window) {
@@ -14,19 +14,20 @@
   const prefijoFrontend = enSubcarpetaPages ? '..' : '.';
   const prefijoRaizProyecto = enSubcarpetaPages ? '../..' : '..';
 
-  // Si se despliega el backend en otro dominio en producción, cambiar API_BASE_URL
-  // por la URL pública del backend (ej. "https://api.tudominio.com/backend/api")
+  // Para despliegue en dominios separados, definir window.WATHEO_API_BASE
   const API_BASE_URL = window.WATHEO_API_BASE || (prefijoRaizProyecto + '/backend/api');
 
   window.WatheoConfig = {
     POLL_INTERVAL_MS: 10000,
     DEFAULT_DEVICE_CODE: 'WATHEO-001',
+    DEFAULT_HISTORY_PERIOD: '24h',
     frontendPrefix: prefijoFrontend,
     rootPrefix: prefijoRaizProyecto,
     endpoints: {
       monitoreo: API_BASE_URL + '/monitoreo.php',
       historial: API_BASE_URL + '/historial.php',
       registros: API_BASE_URL + '/registros.php',
+      parametros: API_BASE_URL + '/parametros.php',
       recepcionSensor: prefijoRaizProyecto + '/backend/sensores/recibir.php'
     }
   };

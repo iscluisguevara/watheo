@@ -3,103 +3,108 @@ declare(strict_types=1);
 
 /**
  * WATHEO - Servicio de Conexión y Persistencia de Sensores
- * Registra la telemetría recibida del ESP32 en `dbo.telemetria_sensores` y
- * mantiene sincronizada la tabla de bitácora `dbo.registros`.
+ * Recibe los datos del Arduino/ESP32 (sin modificar el firmware), los almacena en
+ * `dbo.telemetria_sensores` (incluyendo valor_adc) y evalúa alertas de riego según
+ * la planta activa en `dbo.parametros` para guardarlas en `dbo.registros`.
  */
 
 require_once __DIR__ . '/../config/database.php';
+require_once __DIR__ . '/../database/bootstrap.php';
 
-/**
- * Garantiza que la tabla `dbo.registros` exista en SQL Server y esté poblada
- * con los datos históricos existentes si acaba de crearse.
- */
 function asegurarTablaRegistros(PDO $db): void
 {
-    static $verificada = false;
-    if ($verificada) {
-        return;
-    }
-
-    try {
-        $sqlCrear = "
-            IF OBJECT_ID(N'dbo.registros', N'U') IS NULL
-            BEGIN
-                CREATE TABLE dbo.registros (
-                    id_registro BIGINT IDENTITY(1,1) NOT NULL PRIMARY KEY,
-                    telemetria_id BIGINT NULL,
-                    dispositivo_id INT NOT NULL,
-                    codigo_dispositivo VARCHAR(60) NOT NULL,
-                    planta NVARCHAR(100) NOT NULL DEFAULT N'Sin asignar',
-                    region NVARCHAR(120) NOT NULL DEFAULT N'Parcela General',
-                    temperatura_aire DECIMAL(5,2) NOT NULL,
-                    humedad_aire DECIMAL(5,2) NOT NULL,
-                    humedad_suelo DECIMAL(5,2) NOT NULL,
-                    valor_adc INT NULL,
-                    estado_humedad NVARCHAR(40) NOT NULL,
-                    nivel_alerta VARCHAR(20) NOT NULL DEFAULT 'OPTIMO',
-                    observaciones NVARCHAR(255) NULL,
-                    fecha_hora DATETIME2(0) NOT NULL DEFAULT SYSDATETIME()
-                );
-
-                CREATE INDEX IX_registros_fecha_hora
-                    ON dbo.registros (fecha_hora DESC);
-
-                CREATE INDEX IX_registros_codigo_fecha
-                    ON dbo.registros (codigo_dispositivo, fecha_hora DESC);
-            END
-        ";
-        $db->exec($sqlCrear);
-        $verificada = true;
-    } catch (Throwable $e) {
-        // Si el usuario de BD es de solo lectura/escritura sin permiso DDL, continuar sin interrumpir.
-        error_log('[WATHEO asegurarTablaRegistros] ' . $e->getMessage());
-    }
+    asegurarEsquemaBase($db);
 }
 
 /**
- * Guarda la medición del nodo sensor tanto en `dbo.telemetria_sensores` como en `dbo.registros`.
+ * Guarda la medición del nodo sensor en `dbo.telemetria_sensores` y `dbo.registros`.
  */
 function guardarLecturaSensor(PDO $db, array $medicion): array
 {
-    asegurarTablaRegistros($db);
+    asegurarEsquemaBase($db);
 
-    $stmtDisp = $db->prepare("
-        SELECT TOP (1)
-            d.id,
-            d.codigo_dispositivo,
-            c.humedad_suelo_minima,
-            c.humedad_suelo_maxima
-        FROM dbo.dispositivos d
-        LEFT JOIN dbo.cultivos c ON c.id_cultivo = d.cultivo_id
-        WHERE d.codigo_dispositivo = :codigo
-          AND d.estado = 'Activo'
-    ");
+    $tieneParametroId = (bool)$db->query(
+        "SELECT CASE WHEN COL_LENGTH('dbo.dispositivos', 'parametro_id') IS NOT NULL AND OBJECT_ID(N'dbo.parametros', N'U') IS NOT NULL THEN 1 ELSE 0 END"
+    )->fetchColumn();
+
+    if ($tieneParametroId) {
+        $sqlDisp = "
+            SELECT TOP (1)
+                d.id,
+                d.codigo_dispositivo,
+                COALESCE(p.nombre_planta, c.nombre, N'Maíz') AS planta,
+                COALESCE(c.region, d.ubicacion_parcela, N'Parcela Principal') AS region,
+                COALESCE(p.humedad_suelo_minima, c.humedad_suelo_minima, 45.00) AS humedad_suelo_minima,
+                COALESCE(p.humedad_suelo_maxima, c.humedad_suelo_maxima, 75.00) AS humedad_suelo_maxima
+            FROM dbo.dispositivos d
+            LEFT JOIN dbo.parametros p ON p.id_parametro = d.parametro_id
+            LEFT JOIN dbo.cultivos c ON c.id_cultivo = d.cultivo_id
+            WHERE d.codigo_dispositivo = :codigo
+              AND d.estado = 'Activo'
+        ";
+    } else {
+        $sqlDisp = "
+            SELECT TOP (1)
+                d.id,
+                d.codigo_dispositivo,
+                ISNULL(c.nombre, N'Maíz') AS planta,
+                ISNULL(c.region, N'Parcela Principal') AS region,
+                ISNULL(c.humedad_suelo_minima, 45.00) AS humedad_suelo_minima,
+                ISNULL(c.humedad_suelo_maxima, 75.00) AS humedad_suelo_maxima
+            FROM dbo.dispositivos d
+            LEFT JOIN dbo.cultivos c ON c.id_cultivo = d.cultivo_id
+            WHERE d.codigo_dispositivo = :codigo
+              AND d.estado = 'Activo'
+        ";
+    }
+
+    $stmtDisp = $db->prepare($sqlDisp);
     $stmtDisp->execute([':codigo' => $medicion['codigo_dispositivo']]);
     $dispositivo = $stmtDisp->fetch(PDO::FETCH_ASSOC);
 
     if (!$dispositivo) {
-        return [
-            'encontrado' => false
-        ];
+        return ['encontrado' => false];
     }
 
     $dispositivoId = (int)$dispositivo['id'];
-    $minimo = isset($dispositivo['humedad_suelo_minima']) ? (float)$dispositivo['humedad_suelo_minima'] : 35.0;
-    $maximo = isset($dispositivo['humedad_suelo_maxima']) ? (float)$dispositivo['humedad_suelo_maxima'] : 75.0;
+    $planta        = (string)$dispositivo['planta'];
+    $region        = (string)$dispositivo['region'];
+    $minimo        = (float)$dispositivo['humedad_suelo_minima'];
+    $maximo        = (float)$dispositivo['humedad_suelo_maxima'];
 
-    // 1. Insertar en dbo.telemetria_sensores
-    $stmtInsert = $db->prepare("
-        INSERT INTO dbo.telemetria_sensores
-            (dispositivo_id, temperatura_aire, humedad_aire, humedad_tierra)
-        VALUES
-            (:dispositivo_id, :temperatura, :aire, :suelo)
-    ");
-    $stmtInsert->execute([
-        ':dispositivo_id' => $dispositivoId,
-        ':temperatura'    => $medicion['temperatura_aire'],
-        ':aire'           => $medicion['humedad_aire'],
-        ':suelo'          => $medicion['humedad_tierra'],
-    ]);
+    // 1. Insertar en dbo.telemetria_sensores (incluyendo valor_adc si la columna existe)
+    $tieneValorAdc = (bool)$db->query(
+        "SELECT CASE WHEN COL_LENGTH('dbo.telemetria_sensores', 'valor_adc') IS NOT NULL THEN 1 ELSE 0 END"
+    )->fetchColumn();
+
+    if ($tieneValorAdc) {
+        $stmtInsert = $db->prepare("
+            INSERT INTO dbo.telemetria_sensores
+                (dispositivo_id, temperatura_aire, humedad_aire, humedad_tierra, valor_adc)
+            VALUES
+                (:dispositivo_id, :temperatura, :aire, :suelo, :adc)
+        ");
+        $stmtInsert->execute([
+            ':dispositivo_id' => $dispositivoId,
+            ':temperatura'    => $medicion['temperatura_aire'],
+            ':aire'           => $medicion['humedad_aire'],
+            ':suelo'          => $medicion['humedad_tierra'],
+            ':adc'            => $medicion['valor_adc'],
+        ]);
+    } else {
+        $stmtInsert = $db->prepare("
+            INSERT INTO dbo.telemetria_sensores
+                (dispositivo_id, temperatura_aire, humedad_aire, humedad_tierra)
+            VALUES
+                (:dispositivo_id, :temperatura, :aire, :suelo)
+        ");
+        $stmtInsert->execute([
+            ':dispositivo_id' => $dispositivoId,
+            ':temperatura'    => $medicion['temperatura_aire'],
+            ':aire'           => $medicion['humedad_aire'],
+            ':suelo'          => $medicion['humedad_tierra'],
+        ]);
+    }
 
     $telemetriaId = null;
     try {
@@ -109,36 +114,24 @@ function guardarLecturaSensor(PDO $db, array $medicion): array
         $telemetriaId = null;
     }
 
-    // Evaluar diagnóstico agronómico para la tabla de registros
+    // 2. Evaluar alerta de riego según los parámetros de la planta
     $suelo = (float)$medicion['humedad_tierra'];
     if ($suelo < $minimo) {
-        $estadoHumedad = 'Humedad baja';
-        $nivelAlerta = 'CRITICO_BAJO';
-        $observaciones = "Suelo bajo el umbral mínimo configurado ({$minimo}%). Se recomienda revisar riego.";
+        $estadoHumedad = 'Necesita riego';
+        $nivelAlerta   = 'CRITICO_BAJO';
+        $observaciones = "ALERTA DE RIEGO: El cultivo de {$planta} necesita regarse (humedad {$suelo}% < mínimo {$minimo}%).";
     } elseif ($suelo > $maximo) {
-        $estadoHumedad = 'Humedad alta';
-        $nivelAlerta = 'CRITICO_ALTO';
-        $observaciones = "Suelo sobre el umbral máximo configurado ({$maximo}%). Suspender riego.";
+        $estadoHumedad = 'Exceso de humedad';
+        $nivelAlerta   = 'CRITICO_ALTO';
+        $observaciones = "ALERTA DE EXCESO: Evitar riego en {$planta} (humedad {$suelo}% > máximo {$maximo}%).";
     } else {
         $estadoHumedad = 'Dentro del rango';
-        $nivelAlerta = 'OPTIMO';
-        $observaciones = "Medición dentro del rango óptimo ({$minimo}% - {$maximo}%).";
+        $nivelAlerta   = 'OPTIMO';
+        $observaciones = "Humedad óptima para {$planta} ({$minimo}% - {$maximo}%): no requiere riego.";
     }
 
-    // 2. Insertar en dbo.registros (si no fue insertado ya por el trigger de BD)
+    // 3. Guardar en dbo.registros si el trigger de SQL Server no lo insertó ya
     try {
-        $stmtMeta = $db->prepare("
-            SELECT TOP (1)
-                planta,
-                region
-            FROM dbo.vista_monitoreo_riego
-            WHERE codigo_dispositivo = :codigo
-        ");
-        $stmtMeta->execute([':codigo' => $medicion['codigo_dispositivo']]);
-        $meta = $stmtMeta->fetch(PDO::FETCH_ASSOC) ?: [];
-        $planta = (string)($meta['planta'] ?? 'Cultivo Activo');
-        $region = (string)($meta['region'] ?? 'Parcela Principal');
-
         $stmtReg = $db->prepare("
             IF OBJECT_ID(N'dbo.registros', N'U') IS NOT NULL
             AND NOT EXISTS (
@@ -197,6 +190,7 @@ function guardarLecturaSensor(PDO $db, array $medicion): array
     return [
         'encontrado'     => true,
         'dispositivo_id' => $dispositivoId,
+        'planta'         => $planta,
         'estado_humedad' => $estadoHumedad,
         'nivel_alerta'   => $nivelAlerta,
     ];

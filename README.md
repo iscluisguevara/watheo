@@ -1,6 +1,6 @@
-# WATHEO IoT — Sistema de Monitoreo Agrícola y Riego Automatizado
+# WATHEO IoT — Sistema de Monitoreo Agrícola y Alertas de Riego
 
-Plataforma IoT para monitoreo agronómico en tiempo real mediante nodos **ESP32-CAM** (sensor ambiental **DHT11** y sensor capacitivo de **humedad de suelo**), API REST en **PHP 8+ (PDO SQL Server)** y aplicación web desacoplada.
+Plataforma IoT para monitoreo agronómico y alertas de riego en tiempo real mediante nodos **ESP32-CAM** (sensor ambiental **DHT11** y sensor capacitivo de **humedad de suelo**), API REST en **PHP 8+ (PDO SQL Server)** y aplicación web desacoplada.
 
 ---
 
@@ -9,25 +9,13 @@ Plataforma IoT para monitoreo agronómico en tiempo real mediante nodos **ESP32-
 ```text
 whateo-gaona/
 ├── frontend/                       # Aplicación Web Cliente (HTML5, CSS3, Vanilla JS)
-│   ├── index.html                  # Vista principal (Resumen del Campo)
+│   ├── index.html                  # Vista principal: alertas de riego, selector de planta y KPIs
 │   ├── pages/
-│   │   ├── dashboard.html          # Panel de sensores y gráficas históricas
-│   │   ├── registros.html          # Tabla de registros y bitácora (SQL Server)
+│   │   ├── dashboard.html          # Dashboard de sensores, selector de planta y gráficas SQL Server
+│   │   ├── registros.html          # Tabla de registros y bitácora (dbo.registros) + CSV
 │   │   └── asistente.html          # Asistente virtual agrícola Watheo
-│   ├── css/
-│   │   ├── main.css                # Sistema de diseño global
-│   │   ├── inicio.css              # Estilos de vista de inicio
-│   │   ├── dashboard.css           # Estilos de dashboard y gráficas
-│   │   ├── registros.css           # Estilos de la tabla de registros y filtros
-│   │   └── asistente.css           # Estilos del asistente virtual
-│   ├── js/
-│   │   ├── config.js               # Configuración de rutas y endpoints API
-│   │   ├── api.js                  # Cliente HTTP y estado reactivo
-│   │   ├── utils.js                # Utilidades de formato, salud y mascota
-│   │   ├── inicio.js               # Controlador de vista principal
-│   │   ├── dashboard.js            # Controlador de dashboard y Chart.js
-│   │   ├── registros.js            # Controlador de tabla de registros y exportación CSV
-│   │   └── asistente.js            # Controlador del chat agrícola
+│   ├── css/                        # Hojas de estilo modulares
+│   ├── js/                         # Lógica cliente 100% conectada a SQL Server
 │   └── assets/                     # Íconos e ilustraciones SVG
 │
 ├── backend/                        # Servidor API REST (PHP 8 + PDO SQL Server)
@@ -36,33 +24,29 @@ whateo-gaona/
 │   │   ├── database.php            # Conexión singleton PDO a SQL Server
 │   │   ├── cors.php                # Cabeceras HTTP, CORS y respuestas JSON
 │   │   └── clave_dispositivo.txt   # Clave API local del nodo IoT (excluida de Git)
-│   ├── sensores/                   # Conexión y recepción de sensores en Backend
+│   ├── sensores/                   # Recepción y persistencia de sensores en Backend
 │   │   ├── autenticacion.php       # Validación segura de X-API-Key (hash_equals)
 │   │   ├── validador.php           # Sanitización y validación de rangos físicos
-│   │   ├── conexion_sensor.php     # Persistencia en telemetría y tabla dbo.registros
+│   │   ├── conexion_sensor.php     # Guarda lecturas (incluyendo valor_adc) y genera alertas
 │   │   └── recibir.php             # Endpoint POST para recepción de lecturas del ESP32
-│   ├── api/                        # Endpoints de lectura para el Frontend
-│   │   ├── monitoreo.php           # GET estado actual de dispositivos
+│   ├── api/                        # Endpoints para el Frontend
+│   │   ├── monitoreo.php           # GET estado actual, alertas de riego y KPIs 24h
+│   │   ├── parametros.php          # GET/POST catálogo de plantas (dbo.parametros)
 │   │   ├── historial.php           # GET series históricas agrupadas (24h, 7d, 30d)
 │   │   └── registros.php           # GET bitácora / tabla de registros filtrable
 │   └── database/
-│       └── schema.sql              # Esquema completo de BD, tabla dbo.registros y triggers
+│       ├── schema.sql              # Esquema completo SQL Server (parametros, registros, vistas, trigger)
+│       └── bootstrap.php           # Inicializador idempotente de tablas auxiliares
 │
-├── sensores/                       # Firmware y Conexión Hardware IoT (ESP32-CAM)
-│   ├── platformio.ini              # Configuración de compilación PlatformIO
-│   ├── watheo_sensores.ino         # Sketch para Arduino IDE
+├── sensores/                       # Firmware Hardware IoT (ESP32-CAM) — sin modificaciones
+│   ├── platformio.ini
+│   ├── watheo_sensores.ino
 │   ├── include/
-│   │   ├── config_sensores.h       # Pines GPIO, calibración ADC e intervalos
-│   │   ├── certificados_tls.h      # Certificado raíz ISRG Root X1 (Let's Encrypt)
-│   │   ├── lectura_sensores.h      # Conexión y lectura de DHT11 y suelo (ADC2)
-│   │   ├── conexion_wifi.h         # Portal cautivo WiFiManager y reconexión
-│   │   └── conexion_servidor.h     # Sincronización NTP y envío HTTPS POST
-│   └── src/
-│       └── main.cpp                # Ciclo principal modular del nodo sensor
+│   └── src/main.cpp
 │
 ├── index.php                       # Enrutador raíz hacia /frontend/index.html
 ├── ingresar.php                    # Pasarela compatible con ESP32 ya programados
-├── .env.example                    # Plantilla de variables de entorno para producción
+├── .env.example                    # Plantilla de variables de entorno
 ├── .htaccess                       # Protección de archivos sensibles en Apache
 ├── iniciar_servidor.ps1            # Arranque rápido en Windows (PowerShell)
 └── iniciar_servidor.sh             # Arranque rápido en Linux / macOS
@@ -70,30 +54,26 @@ whateo-gaona/
 
 ---
 
-## Base de Datos y Tabla de Registros (`dbo.registros`)
+## Base de Datos (`backend/database/schema.sql`)
 
-El script [`backend/database/schema.sql`](./backend/database/schema.sql) es **idempotente** (seguro de ejecutar sobre una base de datos nueva o existente) e incluye:
-1. **`dbo.cultivos`**: Catálogo de cultivos y sus umbrales óptimos de humedad y temperatura.
-2. **`dbo.dispositivos`**: Nodos sensores registrados (`WATHEO-001`).
-3. **`dbo.telemetria_sensores`**: Almacenamiento crudo de lecturas recibidas.
-4. **`dbo.registros`**: Tabla de bitácora y auditoría que almacena cada lectura junto con su valor ADC, evaluación del umbral (`Dentro del rango`, `Humedad baja`, `Humedad alta`), nivel de alerta (`OPTIMO`, `CRITICO_BAJO`, `CRITICO_ALTO`) y observaciones agronómicas.
-5. **Trigger `dbo.trg_telemetria_a_registros`**: Sincroniza automáticamente cada nueva inserción de sensor hacia `dbo.registros`, además de migrar el historial previo si la tabla se crea por primera vez.
-6. **`dbo.vista_monitoreo_riego`**: Vista optimizada de última lectura por dispositivo.
-
-> **Nota:** Adicionalmente, el servicio [`backend/sensores/conexion_sensor.php`](./backend/sensores/conexion_sensor.php) y el endpoint [`backend/api/registros.php`](./backend/api/registros.php) verifican y crean automáticamente la tabla `dbo.registros` si aún no existe en el servidor SQL.
+El script [`backend/database/schema.sql`](./backend/database/schema.sql) crea o actualiza de forma idempotente:
+1. **`dbo.parametros`**: Parámetros específicos por planta para evaluación de sensores y alertas de riego:
+   - **Sorgo**: Suelo `30% - 60%` | Aire `40% - 70%` | Temp `20°C - 34°C`
+   - **Maíz**: Suelo `45% - 75%` | Aire `50% - 75%` | Temp `18°C - 30°C`
+   - **Naranjo**: Suelo `40% - 65%` | Aire `50% - 80%` | Temp `16°C - 30°C`
+   - **Caña**: Suelo `55% - 85%` | Aire `60% - 85%` | Temp `22°C - 35°C`
+2. **`dbo.dispositivos`**: Nodos sensores vinculados mediante `parametro_id` a `dbo.parametros`.
+3. **`dbo.telemetria_sensores`**: Lecturas crudas (`temperatura_aire`, `humedad_aire`, `humedad_tierra`, `valor_adc`) enviadas por el ESP32.
+4. **`dbo.registros`** + trigger **`dbo.trg_telemetria_a_registros`**: Bitácora automática con alertas de riego (`El cultivo necesita regarse`, `Exceso de humedad: evitar riego`, `Humedad óptima`).
+5. **`dbo.vista_monitoreo_riego`**: Vista consolidada en tiempo real.
 
 ---
 
-## Ejecución y Despliegue en Internet
+## Endpoints de la API
 
-1. **Configurar variables de entorno**:
-   Copia `.env.example` a `.env` y ajusta `DB_HOST`, `DB_NAME`, `DB_USER`, `DB_PASS` y `WATHEO_API_KEY`.
-2. **Iniciar servidor local**:
-   - **Windows (PowerShell)**: `.\iniciar_servidor.ps1`
-   - **Linux / macOS**: `./iniciar_servidor.sh`
-3. **Endpoints de la API**:
-   - `GET /backend/api/monitoreo.php` — Estado actual de los dispositivos.
-   - `GET /backend/api/historial.php?codigo_dispositivo=WATHEO-001&periodo=24h` — Series de tiempo.
-   - `GET /backend/api/registros.php?limite=50&nivel_alerta=TODOS` — Consulta de la tabla `dbo.registros`.
-   - `POST /backend/sensores/recibir.php` (o `/ingresar.php`) — Recepción autenticada (`X-API-Key`) desde el ESP32.
-# watheo
+- `GET /backend/api/monitoreo.php` — Estado actual, parámetros activos, alerta de riego y KPIs de las últimas 24 h.
+- `GET /backend/api/parametros.php` — Catálogo de plantas (`Sorgo`, `Maíz`, `Naranjo`, `Caña`) y planta activa en SQL Server.
+- `POST /backend/api/parametros.php` — Guarda la planta seleccionada para el cultivo en SQL Server.
+- `GET /backend/api/historial.php?codigo_dispositivo=WATHEO-001&periodo=24h` — Series históricas (`24h`, `7d`, `30d`).
+- `GET /backend/api/registros.php?limite=50&nivel_alerta=TODOS` — Consulta de la tabla `dbo.registros`.
+- `POST /backend/sensores/recibir.php` (o `/ingresar.php`) — Recepción autenticada (`X-API-Key`) desde el ESP32.

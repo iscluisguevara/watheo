@@ -215,9 +215,9 @@
   color: var(--water-primary);
 }
 
-.icon-weather {
-  background-color: #FEF3C7;
-  color: #B45309;
+.icon-kpi {
+  background-color: var(--green-soft);
+  color: var(--green-deep);
 }
 
 .summary-metric-label {

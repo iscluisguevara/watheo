@@ -114,53 +114,6 @@
   color: var(--green-deep);
 }
 
-/* Selector rápido de escenario desde el chat */
-.mascot-scenario-box {
-  width: 100%;
-  border-top: 2px dashed var(--earth-border);
-  padding-top: 1rem;
-  margin-top: auto;
-}
-
-.mascot-scenario-title {
-  font-size: 0.78rem;
-  font-weight: 800;
-  text-transform: uppercase;
-  color: var(--text-muted);
-  margin-bottom: 0.6rem;
-}
-
-.mascot-scenario-btns {
-  display: flex;
-  flex-direction: column;
-  gap: 0.45rem;
-}
-
-.scenario-mini-btn {
-  width: 100%;
-  padding: 0.55rem 0.75rem;
-  border-radius: var(--radius-sm);
-  background-color: var(--earth-cream);
-  border: 1px solid var(--earth-border);
-  font-size: 0.82rem;
-  font-weight: 700;
-  color: var(--text-main);
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  transition: all var(--transition-fast);
-}
-
-.scenario-mini-btn:hover {
-  background-color: var(--green-soft);
-}
-
-.scenario-mini-btn.active {
-  background-color: var(--green-deep);
-  color: #FFFFFF;
-  border-color: var(--green-deep);
-}
-
 /* ==========================================================================
    Ventana Principal de Chat Anclada
    ========================================================================== */

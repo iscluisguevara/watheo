@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Watheo | Asistente Virtual y Mascota Agrícola</title>
+  <title>Watheo | Asistente Virtual y Alertas Agrícolas</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
@@ -20,7 +20,7 @@
         <img src="../assets/icons/watheo-logo.svg" alt="Logo Watheo" class="brand-logo">
         <div class="brand-text">
           <span class="brand-title">WATHEO</span>
-          <span class="brand-subtitle">Monitoreo Agrícola &amp; Riego IoT</span>
+          <span class="brand-subtitle">Monitoreo Agrícola &amp; Alertas de Riego</span>
         </div>
       </a>
       <nav aria-label="Navegación Principal">
@@ -34,7 +34,7 @@
           <li>
             <a href="./dashboard.html" class="nav-item-link">
               <i class="ph ph-chart-line-up"></i>
-              <span>Dashboard y Riego</span>
+              <span>Dashboard y Alertas</span>
             </a>
           </li>
           <li>
@@ -63,9 +63,15 @@
         </div>
         <span id="assistant-mascot-badge" class="health-badge badge-optimal">Óptimo</span>
         <h1 class="mascot-name">Watheo Guardián</h1>
-        <p class="mascot-role">Tu compañero virtual de riego y salud del suelo</p>
+        <p class="mascot-role">Tu compañero virtual de alertas de riego y salud del cultivo</p>
 
         <div class="mini-telemetry-list">
+          <div class="mini-telemetry-item">
+            <span class="mini-telemetry-label">
+              <i class="ph-fill ph-plant"></i> Planta Activa
+            </span>
+            <span id="assist-val-crop" class="mini-telemetry-val">--</span>
+          </div>
           <div class="mini-telemetry-item">
             <span class="mini-telemetry-label">
               <i class="ph-fill ph-drop-half-bottom"></i> Humedad Suelo
@@ -86,9 +92,9 @@
           </div>
           <div class="mini-telemetry-item">
             <span class="mini-telemetry-label">
-              <i class="ph-fill ph-power"></i> Control físico del riego
+              <i class="ph-fill ph-warning-circle"></i> Alerta de Riego
             </span>
-            <span id="assist-val-relay" class="mini-telemetry-val">--</span>
+            <span id="assist-val-alert" class="mini-telemetry-val">--</span>
           </div>
         </div>
       </aside>
@@ -100,7 +106,7 @@
             <img id="chat-header-avatar" src="../assets/images/mascot-happy.svg" alt="Avatar Watheo" class="chat-header-avatar">
             <div>
               <h2 class="chat-header-title">Chat Agrícola con Watheo</h2>
-              <p id="chat-header-subtitle" class="chat-header-subtitle">Esperando lecturas del ESP32...</p>
+              <p id="chat-header-subtitle" class="chat-header-subtitle">Consultando SQL Server...</p>
             </div>
           </div>
           <button id="btn-clear-chat" type="button" class="btn btn-outline">
@@ -124,7 +130,7 @@
             id="chat-input"
             type="text"
             class="chat-text-input"
-            placeholder="Escribe tu pregunta sobre humedad, temperatura, clima o riego..."
+            placeholder="Escribe tu pregunta sobre alertas de riego, humedad, temperatura o parámetros..."
             autocomplete="off"
             required
           >
@@ -139,8 +145,8 @@
 
   <footer class="site-footer">
     <div class="footer-inner">
-      <span><strong>Watheo IoT</strong> — Asistente Virtual Inteligente para el Agricultor</span>
-      <span class="footer-badge">Respuestas basadas en lecturas reales</span>
+      <span><strong>Watheo IoT</strong> — Asistente Virtual de Alertas de Riego</span>
+      <span class="footer-badge">Respuestas basadas en SQL Server</span>
     </div>
   </footer>
 

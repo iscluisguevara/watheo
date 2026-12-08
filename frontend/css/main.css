@@ -237,6 +237,11 @@ canvas {
   background: linear-gradient(180deg, #FFFFFF 0%, #FEF2F2 100%);
 }
 
+.card-health-neutral {
+  border-color: var(--earth-border);
+  background: linear-gradient(180deg, #FFFFFF 0%, #FAF8F3 100%);
+}
+
 .health-badge {
   display: inline-flex;
   align-items: center;
@@ -493,9 +498,316 @@ canvas {
 }
 
 /* Estado visible de la conexión con el backend real */
-.watheo-live-indicator{position:sticky;top:0;z-index:9999;padding:10px 18px;text-align:center;font-size:13px;font-weight:700;line-height:1.45;border-bottom:1px solid #acc9b9;}
-.watheo-connection-ok{background:#e8f5ec;color:#22583b;}
-.watheo-connection-error{background:#fff0e3;color:#823e20;}
-button:disabled{opacity:.5!important;cursor:not-allowed!important;}
+.watheo-live-indicator {
+  position: sticky;
+  top: 0;
+  z-index: 9999;
+  padding: 10px 18px;
+  text-align: center;
+  font-size: 13px;
+  font-weight: 700;
+  line-height: 1.45;
+  border-bottom: 1px solid #acc9b9;
+}
 
-.simulator-toolbar, .mascot-scenario-box {display:none!important;}
+.watheo-connection-ok {
+  background: #e8f5ec;
+  color: #22583b;
+}
+
+.watheo-connection-error {
+  background: #fff0e3;
+  color: #823e20;
+}
+
+button:disabled {
+  opacity: 0.5 !important;
+  cursor: not-allowed !important;
+}
+
+/* ==========================================================================
+   Banner de Alerta de Riego (Solo Alertas — Sin Riego Automático)
+   ========================================================================== */
+.irrigation-alert-banner {
+  border-radius: var(--radius-md);
+  padding: 1.25rem 1.5rem;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 1.15rem;
+  margin-bottom: 1.75rem;
+  border: 2px solid var(--earth-border);
+  box-shadow: var(--shadow-sm);
+  transition: all var(--transition-fast);
+}
+
+.alert-banner-left {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  flex: 1;
+  min-width: 260px;
+}
+
+.alert-banner-icon {
+  width: 54px;
+  height: 54px;
+  border-radius: 14px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 1.9rem;
+  flex-shrink: 0;
+}
+
+.alert-banner-title {
+  font-size: 1.15rem;
+  font-weight: 800;
+  line-height: 1.25;
+  margin-bottom: 0.2rem;
+}
+
+.alert-banner-detail {
+  font-size: 0.92rem;
+  font-weight: 500;
+  color: var(--text-secondary);
+}
+
+.alert-banner-optimal {
+  background: linear-gradient(135deg, #FFFFFF 0%, #EEF9F1 100%);
+  border-color: var(--health-optimal-border);
+}
+
+.alert-banner-optimal .alert-banner-icon {
+  background-color: var(--health-optimal-bg);
+  color: var(--health-optimal);
+}
+
+.alert-banner-optimal .alert-banner-title {
+  color: var(--green-deep);
+}
+
+.alert-banner-warning {
+  background: linear-gradient(135deg, #FFFFFF 0%, #FFFBEB 100%);
+  border-color: var(--health-warning-border);
+}
+
+.alert-banner-warning .alert-banner-icon {
+  background-color: var(--health-warning-bg);
+  color: var(--health-warning);
+}
+
+.alert-banner-warning .alert-banner-title {
+  color: var(--health-warning);
+}
+
+.alert-banner-critical {
+  background: linear-gradient(135deg, #FFFFFF 0%, #FEF2F2 100%);
+  border-color: var(--health-critical-border);
+}
+
+.alert-banner-critical .alert-banner-icon {
+  background-color: var(--health-critical-bg);
+  color: var(--health-critical);
+}
+
+.alert-banner-critical .alert-banner-title {
+  color: var(--health-critical);
+}
+
+.alert-banner-neutral {
+  background: #FFFFFF;
+  border-color: var(--earth-border);
+}
+
+.alert-banner-neutral .alert-banner-icon {
+  background-color: var(--earth-cream);
+  color: var(--earth-clay);
+}
+
+/* ==========================================================================
+   Selector de Planta del Cultivo (Sorgo, Maíz, Naranjo, Caña - dbo.parametros)
+   ========================================================================== */
+.plant-selector-section {
+  background-color: #FFFFFF;
+  border: 2px solid var(--earth-border);
+  border-radius: var(--radius-lg);
+  padding: 1.5rem 1.75rem;
+  margin-bottom: 2rem;
+  box-shadow: var(--shadow-sm);
+}
+
+.plant-selector-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 0.85rem;
+  margin-bottom: 1.25rem;
+}
+
+.plant-selector-subtitle {
+  font-size: 0.9rem;
+  color: var(--text-secondary);
+  margin-top: 0.25rem;
+}
+
+.plant-selector-grid {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 1rem;
+  transition: opacity var(--transition-fast);
+}
+
+.plant-selector-grid.is-loading {
+  opacity: 0.6;
+  pointer-events: none;
+}
+
+.plant-option-card {
+  background-color: var(--earth-cream);
+  border: 2px solid var(--earth-border);
+  border-radius: var(--radius-md);
+  padding: 1.15rem;
+  text-align: left;
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+  transition: all var(--transition-fast);
+  color: var(--text-main);
+}
+
+.plant-option-card:hover {
+  border-color: var(--green-mid);
+  background-color: #FFFFFF;
+  transform: translateY(-2px);
+  box-shadow: var(--shadow-md);
+}
+
+.plant-option-card.is-selected {
+  border-color: var(--green-primary);
+  background: linear-gradient(180deg, #FFFFFF 0%, #EEF7F0 100%);
+  box-shadow: 0 0 0 3px rgba(82, 183, 136, 0.25);
+}
+
+.plant-option-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.plant-option-icon {
+  width: 44px;
+  height: 44px;
+  border-radius: 12px;
+  background-color: var(--green-soft);
+  color: var(--green-deep);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 1.5rem;
+}
+
+.plant-option-card.is-selected .plant-option-icon {
+  background-color: var(--green-primary);
+  color: #FFFFFF;
+}
+
+.plant-select-pill {
+  font-size: 0.74rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+  color: var(--text-muted);
+  background-color: #FFFFFF;
+  border: 1px solid var(--earth-border);
+  padding: 0.25rem 0.65rem;
+  border-radius: var(--radius-pill);
+}
+
+.plant-option-name {
+  font-size: 1.15rem;
+  font-weight: 800;
+  color: var(--green-deep);
+}
+
+.plant-option-desc {
+  font-size: 0.8rem;
+  color: var(--text-secondary);
+  line-height: 1.4;
+  flex: 1;
+}
+
+.plant-params-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  border-top: 1px dashed var(--earth-border);
+  padding-top: 0.65rem;
+  margin-top: 0.25rem;
+}
+
+.plant-param-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  font-size: 0.8rem;
+  color: var(--text-secondary);
+}
+
+.plant-param-row span {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+}
+
+.plant-param-row strong {
+  color: var(--green-deep);
+  font-weight: 800;
+}
+
+.plant-selector-feedback {
+  margin-top: 0.9rem;
+  font-size: 0.86rem;
+  font-weight: 700;
+  min-height: 1.25rem;
+}
+
+.feedback-info {
+  color: var(--water-primary);
+}
+
+.feedback-ok {
+  color: var(--health-optimal);
+}
+
+.feedback-error {
+  color: var(--health-critical);
+}
+
+.plant-selector-empty {
+  grid-column: 1 / -1;
+  padding: 1.25rem;
+  text-align: center;
+  color: var(--text-muted);
+  font-weight: 600;
+}
+
+@media (max-width: 1100px) {
+  .plant-selector-grid {
+    grid-template-columns: repeat(2, 1fr);
+  }
+}
+
+@media (max-width: 640px) {
+  .plant-selector-section {
+    padding: 1.15rem;
+  }
+
+  .plant-selector-grid {
+    grid-template-columns: 1fr;
+  }
+}

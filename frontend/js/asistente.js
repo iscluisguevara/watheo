@@ -2,6 +2,8 @@
  * ============================================================================
  * WATHEO - Controlador del Asistente Virtual (/frontend/js/asistente.js)
  * ============================================================================
+ * Responde consultas sobre alertas de riego, humedad del suelo/aire, temperatura
+ * y parámetros de la planta seleccionada usando datos reales de SQL Server.
  */
 
 (function () {
@@ -22,9 +24,7 @@
   }
 
   function appendChatMessage(sender, text) {
-    if (!chatMessagesEl) {
-      return;
-    }
+    if (!chatMessagesEl) return;
 
     const payload = window.WatheoApi.getSensorData();
     const mascotState = payload
@@ -63,6 +63,7 @@
   function updateSidebarAndMascot() {
     const payload = window.WatheoApi.getSensorData();
     if (!payload) return;
+
     const data = payload.data;
     const mascotState = window.WatheoUtils.getMascotVisualState(data);
 
@@ -74,18 +75,20 @@
     badgeEl.textContent = mascotState.moodTitle;
 
     document.getElementById('chat-header-subtitle').textContent =
-      data.plotName + ' • ' + mascotState.shortStatus;
+      `${data.cropType} • ${mascotState.shortStatus}`;
 
-    document.getElementById('assist-val-soil').textContent = data.sensors.soilMoisture + '%';
-    document.getElementById('assist-val-temp').textContent = data.sensors.ambientTemperature + '°C';
-    document.getElementById('assist-val-air').textContent = data.sensors.airHumidity + '%';
-    document.getElementById('assist-val-relay').textContent = 'No disponible';
+    document.getElementById('assist-val-crop').textContent = data.cropType;
+    document.getElementById('assist-val-soil').textContent =
+      data.sensors.soilMoisture !== null ? data.sensors.soilMoisture + '%' : '--%';
+    document.getElementById('assist-val-temp').textContent =
+      data.sensors.ambientTemperature !== null ? data.sensors.ambientTemperature + '°C' : '--°C';
+    document.getElementById('assist-val-air').textContent =
+      data.sensors.airHumidity !== null ? data.sensors.airHumidity + '%' : '--%';
+    document.getElementById('assist-val-alert').textContent = data.irrigationAlert.statusLabel;
   }
 
   function renderPresetQuestions() {
-    if (!presetListEl) {
-      return;
-    }
+    if (!presetListEl) return;
     presetListEl.innerHTML = '';
 
     const presets = window.WatheoApi.getPresetQuestions();
@@ -107,24 +110,23 @@
   }
 
   function startInitialConversation() {
-    if (!chatMessagesEl) {
-      return;
-    }
+    if (!chatMessagesEl) return;
     chatMessagesEl.innerHTML = '';
 
     const payload = window.WatheoApi.getSensorData();
     const mascotState = payload
       ? window.WatheoUtils.getMascotVisualState(payload.data)
-      : { speechText: 'Conectando con el ESP32 a través del servidor.' };
+      : { speechText: 'Conectando con la base de datos SQL Server.' };
 
     appendChatMessage(
       'bot',
-      '¡Hola! Soy Watheo, la mascota guardiana de tu cultivo. ' + mascotState.speechText
+      '¡Hola! Soy Watheo, tu asistente de monitoreo agrícola y alertas de riego. ' +
+        mascotState.speechText
     );
 
-    const sampleQuestion = '¿Cómo está la humedad del suelo hoy?';
+    const sampleQuestion = '¿Mi cultivo necesita regarse?';
     appendChatMessage('user', sampleQuestion);
-    appendChatMessage('bot', window.WatheoApi.generateAssistantReply('q_status'));
+    appendChatMessage('bot', window.WatheoApi.generateAssistantReply('q_irrigation_alert'));
   }
 
   function setupEvents() {
@@ -132,9 +134,7 @@
       chatFormEl.addEventListener('submit', function (event) {
         event.preventDefault();
         const userText = chatInputEl.value.trim();
-        if (!userText) {
-          return;
-        }
+        if (!userText) return;
         appendChatMessage('user', userText);
         chatInputEl.value = '';
 

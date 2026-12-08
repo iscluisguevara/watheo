@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Watheo | Dashboard de Sensores y Control de Riego</title>
+  <title>Watheo | Dashboard de Sensores y Alertas de Riego</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
@@ -20,7 +20,7 @@
         <img src="../assets/icons/watheo-logo.svg" alt="Logo Watheo" class="brand-logo">
         <div class="brand-text">
           <span class="brand-title">WATHEO</span>
-          <span class="brand-subtitle">Monitoreo Agrícola &amp; Riego IoT</span>
+          <span class="brand-subtitle">Monitoreo Agrícola &amp; Alertas de Riego</span>
         </div>
       </a>
       <nav aria-label="Navegación Principal">
@@ -34,7 +34,7 @@
           <li>
             <a href="./dashboard.html" class="nav-item-link active">
               <i class="ph ph-chart-line-up"></i>
-              <span>Dashboard y Riego</span>
+              <span>Dashboard y Alertas</span>
             </a>
           </li>
           <li>
@@ -55,8 +55,8 @@
   </header>
 
   <main class="main-container">
-    <!-- Panel Destacado: Fecha/Hora de Última Lectura, Estado del Relé y Botón de Emergencia -->
-    <section class="featured-control-panel" aria-label="Estado del sistema y control de riego">
+    <!-- Panel Destacado: Fecha/Hora de Última Lectura + Alerta de Riego (Solo Informativa) -->
+    <section id="dash-featured-panel" class="featured-control-panel alert-banner-neutral" aria-label="Última lectura y alerta de riego">
       <div class="featured-block">
         <div class="featured-icon-lg">
           <i class="ph-fill ph-calendar-check"></i>
@@ -64,36 +64,51 @@
         <div>
           <p class="featured-overline">Fecha y Hora de la Última Lectura</p>
           <p id="dash-last-reading" class="featured-main-value">--</p>
-          <p id="dash-plot-info" class="featured-subtext">Sincronizado con nodo agrícola</p>
+          <p id="dash-plot-info" class="featured-subtext">Consultando base de datos...</p>
         </div>
       </div>
 
       <div class="featured-block">
-        <div id="dash-relay-icon-box" class="featured-icon-lg featured-icon-relay-off">
-          <i id="dash-relay-icon" class="ph-fill ph-power"></i>
+        <div id="dash-alert-icon-box" class="featured-icon-lg featured-icon-optimal">
+          <i id="dash-alert-icon" class="ph-fill ph-clock"></i>
         </div>
         <div>
-          <p class="featured-overline">Estado del control de riego</p>
-          <div id="dash-relay-pill" class="relay-status-pill relay-pill-off">
-            <span class="pulse-dot"></span>
-            <span id="dash-relay-state-text">SIN DATOS</span>
-          </div>
-          <p id="dash-relay-detail" class="featured-subtext">--</p>
+          <p class="featured-overline">Alerta de Riego del Cultivo</p>
+          <span id="dash-alert-pill" class="health-badge badge-warning">
+            <span id="dash-alert-state-text">CONSULTANDO</span>
+          </span>
+          <p id="dash-alert-title" class="featured-main-value">Evaluando necesidad de riego...</p>
+          <p id="dash-alert-detail" class="featured-subtext">
+            Comparando mediciones de SQL Server contra los parámetros del cultivo seleccionado.
+          </p>
         </div>
-      </div>
-
-      <div class="override-action-box">
-        <span class="override-title">
-          <i class="ph-fill ph-shield-warning"></i> Control físico: pendiente de integrar
-        </span>
-        <button id="btn-manual-override" type="button" disabled class="btn btn-water btn-override-large">
-          <i class="ph-fill ph-shower"></i>
-          <span id="btn-manual-override-text">Control no disponible</span>
-        </button>
       </div>
     </section>
 
-    <!-- Cuadrícula Superior: 4 Tarjetas de Sensores + Estado Visual de la Mascota -->
+    <!-- Selector de Planta del Cultivo (Sorgo, Maíz, Naranjo, Caña - dbo.parametros) -->
+    <section class="plant-selector-section" aria-labelledby="dash-plant-heading">
+      <div class="plant-selector-header">
+        <div>
+          <h2 id="dash-plant-heading" class="section-title">
+            <i class="ph-fill ph-plant"></i>
+            <span>Planta Activa en el Cultivo</span>
+          </h2>
+          <p class="plant-selector-subtitle">
+            Selecciona la planta sembrada para ajustar automáticamente las alertas de riego y rangos de evaluación desde <strong>dbo.parametros</strong>.
+          </p>
+        </div>
+        <span class="health-badge badge-optimal">
+          <i class="ph-fill ph-database"></i>
+          <span>Parámetros SQL Server</span>
+        </span>
+      </div>
+      <div id="dash-plant-selector" class="plant-selector-grid" role="group" aria-label="Selector de planta del cultivo">
+        <div class="plant-selector-empty">Cargando catálogo de plantas desde SQL Server...</div>
+      </div>
+      <p id="dash-plant-feedback" class="plant-selector-feedback" aria-live="polite"></p>
+    </section>
+
+    <!-- Cuadrícula Superior: 4 Tarjetas de Sensores/KPIs de BD + Mascota -->
     <section class="dashboard-top-grid" aria-label="Tarjetas de sensores y mascota">
       <div class="sensor-cards-grid">
         <article id="dash-card-soil" class="card-base">
@@ -101,13 +116,13 @@
             <div class="sensor-icon-circle icon-soil">
               <i class="ph-fill ph-drop-half-bottom"></i>
             </div>
-            <span id="dash-badge-soil" class="health-badge badge-optimal">Óptimo</span>
+            <span id="dash-badge-soil" class="health-badge badge-warning">Sin datos</span>
           </div>
-          <h2 class="sensor-title">Humedad del Suelo</h2>
+          <h2 class="sensor-title">Humedad del Suelo (Tierra)</h2>
           <p id="dash-val-soil" class="sensor-reading">--%</p>
           <div class="sensor-meta">
-            <span>Umbral del cultivo: <span id="dash-soil-range">Sin datos</span></span>
-            <span>Configuración de SQL Server</span>
+            <span>Parámetro óptimo: <strong id="dash-soil-range">--</strong></span>
+            <span id="dash-soil-crop">Cultivo: --</span>
           </div>
         </article>
 
@@ -116,13 +131,13 @@
             <div class="sensor-icon-circle icon-temp">
               <i class="ph-fill ph-thermometer-hot"></i>
             </div>
-            <span id="dash-badge-temp" class="health-badge badge-optimal">Óptimo</span>
+            <span id="dash-badge-temp" class="health-badge badge-warning">Sin datos</span>
           </div>
           <h2 class="sensor-title">Temperatura Ambiente</h2>
           <p id="dash-val-temp" class="sensor-reading">--°C</p>
           <div class="sensor-meta">
-            <span>Umbral óptimo: 18°C - 28°C</span>
-            <span>Crítico: &gt;32°C</span>
+            <span>Parámetro óptimo: <strong id="dash-temp-range">--</strong></span>
+            <span>Sensor DHT11</span>
           </div>
         </article>
 
@@ -131,28 +146,28 @@
             <div class="sensor-icon-circle icon-air">
               <i class="ph-fill ph-wind"></i>
             </div>
-            <span id="dash-badge-air" class="health-badge badge-optimal">Óptimo</span>
+            <span id="dash-badge-air" class="health-badge badge-warning">Sin datos</span>
           </div>
           <h2 class="sensor-title">Humedad del Aire</h2>
           <p id="dash-val-air" class="sensor-reading">--%</p>
           <div class="sensor-meta">
-            <span>Umbral óptimo: 50% - 75%</span>
-            <span>Crítico: &lt;35%</span>
+            <span>Parámetro óptimo: <strong id="dash-air-range">--</strong></span>
+            <span>Humedad relativa</span>
           </div>
         </article>
 
         <article class="card-base">
           <div class="sensor-card-header">
-            <div class="sensor-icon-circle icon-weather">
-              <i id="dash-weather-icon" class="ph-fill ph-cloud-sun"></i>
+            <div class="sensor-icon-circle icon-kpi">
+              <i class="ph-fill ph-chart-pie-slice"></i>
             </div>
-            <span class="health-badge badge-optimal">Meteorología</span>
+            <span id="dash-badge-kpi" class="health-badge badge-optimal">0 alertas riego</span>
           </div>
-          <h2 class="sensor-title">Clima Actual</h2>
-          <p id="dash-val-weather" class="sensor-reading">--</p>
+          <h2 class="sensor-title">Promedio Humedad Suelo (24h)</h2>
+          <p id="dash-val-kpi-avg" class="sensor-reading">--%</p>
           <div class="sensor-meta">
-            <span id="dash-weather-rain">Pronóstico no conectado</span>
-            <span id="dash-weather-uv">UV: No disponible</span>
+            <span id="dash-kpi-readings">Lecturas 24h: 0</span>
+            <span id="dash-kpi-adc">ADC actual: --</span>
           </div>
         </article>
       </div>
@@ -161,9 +176,9 @@
       <aside class="dashboard-mascot-widget" aria-label="Mascota indicadora del estado del cultivo">
         <span id="dash-mascot-badge" class="health-badge badge-optimal">Estado de Watheo</span>
         <img id="dash-mascot-img" src="../assets/images/mascot-happy.svg" alt="Estado de la mascota Watheo" class="dashboard-mascot-figure">
-        <h3 id="dash-mascot-title" class="dashboard-mascot-heading">Cultivo Saludable</h3>
+        <h3 id="dash-mascot-title" class="dashboard-mascot-heading">Consultando estado...</h3>
         <p id="dash-mascot-speech" class="dashboard-mascot-bubble">
-          Cargando interpretación agronómica...
+          Cargando interpretación agronómica desde SQL Server...
         </p>
         <a href="./asistente.html" class="btn btn-outline">
           <i class="ph-fill ph-chat-dots"></i>
@@ -172,20 +187,38 @@
       </aside>
     </section>
 
-    <!-- Gráficas Históricas con Chart.js -->
-    <section class="charts-grid" aria-label="Gráficas históricas de las últimas 24 horas">
+    <!-- Selector de Período y Gráficas Históricas desde SQL Server -->
+    <div class="charts-toolbar">
+      <h2 class="charts-toolbar-title">
+        <i class="ph-fill ph-chart-line"></i>
+        <span>Gráficas Históricas (SQL Server)</span>
+      </h2>
+      <div class="chart-period-control">
+        <label for="dash-period-select">Período:</label>
+        <select id="dash-period-select" class="chart-period-select">
+          <option value="24h">Últimas 24 horas</option>
+          <option value="7d">Últimos 7 días</option>
+          <option value="30d">Últimos 30 días</option>
+        </select>
+      </div>
+    </div>
+
+    <section class="charts-grid" aria-label="Gráficas históricas de sensores desde SQL Server">
       <article class="chart-card">
         <div class="chart-header">
           <div>
             <h3 class="chart-title">
               <i class="ph-fill ph-drop-half"></i>
-              <span>Histórico 24h: Humedad del Suelo vs. Humedad del Aire (%)</span>
+              <span id="chart-title-moisture">Histórico (Últimas 24 horas): Humedad del Suelo vs. Humedad del Aire (%)</span>
             </h3>
-            <p class="chart-subtitle">Monitoreo de retención hídrica en raíz y humedad relativa</p>
+            <p class="chart-subtitle">Promedios reales de dbo.telemetria_sensores</p>
           </div>
         </div>
         <div class="chart-canvas-wrapper">
           <canvas id="moistureHistoryChart" aria-label="Gráfica de humedad del suelo y aire"></canvas>
+          <div id="moisture-chart-empty" class="chart-empty-overlay">
+            Cargando datos históricos desde SQL Server...
+          </div>
         </div>
       </article>
 
@@ -194,13 +227,16 @@
           <div>
             <h3 class="chart-title">
               <i class="ph-fill ph-thermometer"></i>
-              <span>Histórico 24h: Temperatura Ambiente (°C)</span>
+              <span id="chart-title-temp">Histórico (Últimas 24 horas): Temperatura Ambiente (°C)</span>
             </h3>
-            <p class="chart-subtitle">Curva térmica diaria en la parcela agrícola</p>
+            <p class="chart-subtitle">Curva térmica real registrada por el sensor DHT11</p>
           </div>
         </div>
         <div class="chart-canvas-wrapper">
           <canvas id="temperatureHistoryChart" aria-label="Gráfica de temperatura ambiente"></canvas>
+          <div id="temp-chart-empty" class="chart-empty-overlay">
+            Cargando datos históricos desde SQL Server...
+          </div>
         </div>
       </article>
     </section>
@@ -218,8 +254,8 @@
   <!-- Pie de Página -->
   <footer class="site-footer">
     <div class="footer-inner">
-      <span><strong>Watheo IoT</strong> — Dashboard de Telemetría Agrícola</span>
-      <span class="footer-badge">Chart.js + API REST Desacoplada</span>
+      <span><strong>Watheo IoT</strong> — Dashboard de Telemetría y Alertas de Riego</span>
+      <span class="footer-badge">Chart.js + SQL Server</span>
     </div>
   </footer>
 

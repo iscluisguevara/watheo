@@ -20,7 +20,7 @@
         <img src="../assets/icons/watheo-logo.svg" alt="Logo Watheo" class="brand-logo">
         <div class="brand-text">
           <span class="brand-title">WATHEO</span>
-          <span class="brand-subtitle">Monitoreo Agrícola &amp; Riego IoT</span>
+          <span class="brand-subtitle">Monitoreo Agrícola &amp; Alertas de Riego</span>
         </div>
       </a>
       <nav aria-label="Navegación Principal">
@@ -34,7 +34,7 @@
           <li>
             <a href="./dashboard.html" class="nav-item-link">
               <i class="ph ph-chart-line-up"></i>
-              <span>Dashboard y Riego</span>
+              <span>Dashboard y Alertas</span>
             </a>
           </li>
           <li>
@@ -62,7 +62,7 @@
           Bitácora y Tabla de Registros (SQL Server)
         </h1>
         <p class="records-header-desc">
-          Auditoría en tiempo real de todas las lecturas enviadas por los sensores (`dbo.registros`), incluyendo valor ADC, evaluación de umbrales y diagnóstico agronómico.
+          Historial de lecturas enviadas por los sensores y alertas de riego evaluadas con los parámetros de tu planta (dbo.registros).
         </p>
       </div>
       <div class="records-header-actions">
@@ -100,43 +100,42 @@
       </article>
 
       <article class="records-kpi-card">
-        <div class="records-kpi-icon kpi-icon-low">
-          <i class="ph-fill ph-warning"></i>
+        <div class="records-kpi-icon kpi-icon-high">
+          <i class="ph-fill ph-warning-octagon"></i>
         </div>
         <div>
-          <p class="records-kpi-label">Alerta Humedad Baja</p>
+          <p class="records-kpi-label">Alerta: Necesita Riego</p>
           <p id="kpi-low-records" class="records-kpi-value">0</p>
         </div>
       </article>
 
       <article class="records-kpi-card">
-        <div class="records-kpi-icon kpi-icon-high">
-          <i class="ph-fill ph-warning-octagon"></i>
+        <div class="records-kpi-icon kpi-icon-low">
+          <i class="ph-fill ph-warning"></i>
         </div>
         <div>
-          <p class="records-kpi-label">Alerta Exceso Humedad</p>
+          <p class="records-kpi-label">Alerta: Exceso Humedad</p>
           <p id="kpi-high-records" class="records-kpi-value">0</p>
         </div>
       </article>
     </section>
 
-    <!-- Barra de Filtros -->
+    <!-- Barra de Filtros (Dispositivos poblados dinámicamente desde SQL Server) -->
     <section class="records-toolbar" aria-label="Filtros de la tabla de registros">
       <div class="records-filters-group">
         <div class="filter-field">
           <label for="filter-device">Dispositivo Sensor</label>
           <select id="filter-device" class="filter-select">
             <option value="">Todos los dispositivos</option>
-            <option value="WATHEO-001">WATHEO-001</option>
           </select>
         </div>
 
         <div class="filter-field">
-          <label for="filter-alert">Estado de Humedad / Alerta</label>
+          <label for="filter-alert">Estado / Alerta de Riego</label>
           <select id="filter-alert" class="filter-select">
             <option value="TODOS">Todos los estados</option>
             <option value="OPTIMO">Dentro del rango (Óptimo)</option>
-            <option value="CRITICO_BAJO">Humedad baja (Requiere riego)</option>
+            <option value="CRITICO_BAJO">Necesita riego (Humedad baja)</option>
             <option value="CRITICO_ALTO">Exceso de humedad</option>
           </select>
         </div>
@@ -162,11 +161,11 @@
               <th>ID</th>
               <th>Fecha y Hora</th>
               <th>Nodo Sensor</th>
-              <th>Cultivo / Parcela</th>
+              <th>Planta / Parcela</th>
               <th>Humedad Suelo</th>
               <th>Temp. Aire</th>
               <th>Humedad Aire</th>
-              <th>Estado y Diagnóstico</th>
+              <th>Alerta y Diagnóstico</th>
             </tr>
           </thead>
           <tbody id="records-tbody">
@@ -197,7 +196,7 @@
   <!-- Pie de Página -->
   <footer class="site-footer">
     <div class="footer-inner">
-      <span><strong>Watheo IoT</strong> — Bitácora de Telemetría y Tabla de Registros</span>
+      <span><strong>Watheo IoT</strong> — Bitácora de Telemetría y Alertas de Riego</span>
       <span class="footer-badge">SQL Server · dbo.registros</span>
     </div>
   </footer>

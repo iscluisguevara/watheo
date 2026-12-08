@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Watheo | Inicio - Monitoreo Agrícola y Riego Automatizado</title>
+  <title>Watheo | Inicio - Monitoreo Agrícola y Alertas de Riego</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
@@ -20,7 +20,7 @@
         <img src="./assets/icons/watheo-logo.svg" alt="Logo Watheo" class="brand-logo">
         <div class="brand-text">
           <span class="brand-title">WATHEO</span>
-          <span class="brand-subtitle">Monitoreo Agrícola &amp; Riego IoT</span>
+          <span class="brand-subtitle">Monitoreo Agrícola &amp; Alertas de Riego</span>
         </div>
       </a>
       <nav aria-label="Navegación Principal">
@@ -34,7 +34,7 @@
           <li>
             <a href="./pages/dashboard.html" class="nav-item-link">
               <i class="ph ph-chart-line-up"></i>
-              <span>Dashboard y Riego</span>
+              <span>Dashboard y Alertas</span>
             </a>
           </li>
           <li>
@@ -61,18 +61,18 @@
       <div class="hero-content">
         <div class="hero-tag">
           <i class="ph-fill ph-broadcast"></i>
-          <span id="home-plot-name">Cargando parcela...</span>
+          <span id="home-plot-name">Conectando con SQL Server...</span>
         </div>
         <h1 id="hero-heading" class="hero-title">
-          Tu cultivo de un vistazo, claro y sin complicaciones
+          Tu cultivo de un vistazo, con alertas de riego en tiempo real
         </h1>
         <p class="hero-description">
-          Watheo supervisa la humedad del suelo y las condiciones ambientales registradas por los sensores del ESP32 en SQL Server.
+          Watheo supervisa la humedad del suelo, la humedad del aire y la temperatura medidas por los sensores en campo, comparándolas contra los parámetros de tu cultivo en SQL Server.
         </p>
         <div class="hero-actions">
           <a href="./pages/dashboard.html" class="btn hero-btn-light">
             <i class="ph-fill ph-gauge"></i>
-            <span>Abrir Panel de Sensores y Riego</span>
+            <span>Abrir Dashboard y Gráficas</span>
           </a>
           <a href="./pages/registros.html" class="btn hero-btn-secondary">
             <i class="ph-fill ph-table"></i>
@@ -80,7 +80,7 @@
           </a>
           <a href="./pages/asistente.html" class="btn hero-btn-secondary">
             <i class="ph-fill ph-chat-teardrop-text"></i>
-            <span>Preguntar a la Mascota</span>
+            <span>Preguntar a Watheo</span>
           </a>
         </div>
       </div>
@@ -94,12 +94,52 @@
         </span>
         <h2 class="hero-mascot-title">Diagnóstico de Watheo</h2>
         <p id="home-mascot-speech" class="hero-mascot-speech">
-          Conectando con los sensores de la parcela...
+          Consultando las mediciones reales de SQL Server...
         </p>
       </aside>
     </section>
 
-    <!-- Franja de Estado Rápido: Última lectura y Relé -->
+    <!-- Banner Destacado de Alerta de Riego (Solo Alertas, Sin Riego Automático) -->
+    <section id="home-irrigation-alert" class="irrigation-alert-banner alert-banner-neutral" aria-live="polite">
+      <div class="alert-banner-left">
+        <div class="alert-banner-icon">
+          <i id="home-alert-icon" class="ph-fill ph-clock"></i>
+        </div>
+        <div>
+          <h2 id="home-alert-title" class="alert-banner-title">Evaluando estado de riego...</h2>
+          <p id="home-alert-detail" class="alert-banner-detail">
+            Comparando la lectura del sensor contra los parámetros de la planta en la base de datos.
+          </p>
+        </div>
+      </div>
+      <span id="home-alert-badge" class="health-badge badge-warning">VERIFICANDO</span>
+    </section>
+
+    <!-- Apartado de Selección de Planta del Cultivo (Sorgo, Maíz, Naranjo, Caña) -->
+    <section class="plant-selector-section" aria-labelledby="plant-selector-heading">
+      <div class="plant-selector-header">
+        <div>
+          <h2 id="plant-selector-heading" class="section-title">
+            <i class="ph-fill ph-plant"></i>
+            <span>Selección de Planta del Cultivo</span>
+          </h2>
+          <p class="plant-selector-subtitle">
+            Elige la planta activa en tu parcela. Los umbrales de humedad del suelo, humedad del aire y temperatura se cargan y guardan directamente en la tabla <strong>dbo.parametros</strong> de SQL Server.
+          </p>
+        </div>
+        <span class="health-badge badge-optimal">
+          <i class="ph-fill ph-database"></i>
+          <span>dbo.parametros</span>
+        </span>
+      </div>
+
+      <div id="home-plant-selector" class="plant-selector-grid" role="group" aria-label="Plantas disponibles en el cultivo">
+        <div class="plant-selector-empty">Cargando catálogo de plantas desde SQL Server...</div>
+      </div>
+      <p id="home-plant-feedback" class="plant-selector-feedback" aria-live="polite"></p>
+    </section>
+
+    <!-- Franja de Estado Rápido: Última lectura, Planta Activa y Nodo IoT -->
     <section class="status-strip" aria-label="Información de telemetría">
       <div class="status-strip-item">
         <div class="status-strip-icon">
@@ -113,11 +153,11 @@
 
       <div class="status-strip-item">
         <div class="status-strip-icon">
-          <i class="ph ph-drop"></i>
+          <i class="ph ph-leaf"></i>
         </div>
         <div>
-          <p class="status-strip-label">Estado de la bomba (no conectado)</p>
-          <p id="home-relay-status" class="status-strip-value">--</p>
+          <p class="status-strip-label">Planta Seleccionada (BD)</p>
+          <p id="home-active-crop" class="status-strip-value">--</p>
         </div>
       </div>
 
@@ -126,32 +166,32 @@
           <i class="ph ph-cpu"></i>
         </div>
         <div>
-          <p class="status-strip-label">Nodo IoT Activo</p>
+          <p class="status-strip-label">Nodo Sensor Activo</p>
           <p id="home-device-id" class="status-strip-value">--</p>
         </div>
       </div>
     </section>
 
-    <!-- Resumen de Indicadores con Semáforo de Salud -->
+    <!-- Resumen de Indicadores con Semáforo de Salud (100% SQL Server) -->
     <div class="section-header">
       <h2 class="section-title">
         <i class="ph-fill ph-leaf"></i>
-        <span>Salud Actual del Cultivo</span>
+        <span>Lecturas de Sensores y KPIs (SQL Server)</span>
       </h2>
     </div>
 
-    <section class="summary-grid" aria-label="Métricas principales">
-      <!-- Humedad del Suelo -->
+    <section class="summary-grid" aria-label="Métricas principales desde base de datos">
+      <!-- Humedad del Suelo / Tierra -->
       <article id="home-card-soil" class="card-base">
         <div class="summary-metric-top">
           <div class="summary-icon-box icon-soil">
             <i class="ph-fill ph-drop-half-bottom"></i>
           </div>
-          <span id="home-badge-soil" class="health-badge badge-optimal">Óptimo</span>
+          <span id="home-badge-soil" class="health-badge badge-warning">Sin datos</span>
         </div>
-        <p class="summary-metric-label">Humedad del Suelo</p>
+        <p class="summary-metric-label">Humedad del Suelo (Tierra)</p>
         <p id="home-val-soil" class="summary-metric-value">--%</p>
-        <p id="home-target-soil" class="summary-metric-target">Rango ideal: 40% - 75%</p>
+        <p id="home-target-soil" class="summary-metric-target">Consultando dbo.parametros...</p>
       </article>
 
       <!-- Temperatura Ambiente -->
@@ -160,11 +200,11 @@
           <div class="summary-icon-box icon-temp">
             <i class="ph-fill ph-thermometer-hot"></i>
           </div>
-          <span id="home-badge-temp" class="health-badge badge-optimal">Óptimo</span>
+          <span id="home-badge-temp" class="health-badge badge-warning">Sin datos</span>
         </div>
         <p class="summary-metric-label">Temperatura Ambiente</p>
         <p id="home-val-temp" class="summary-metric-value">--°C</p>
-        <p id="home-target-temp" class="summary-metric-target">Rango ideal: 18°C - 28°C</p>
+        <p id="home-target-temp" class="summary-metric-target">Consultando dbo.parametros...</p>
       </article>
 
       <!-- Humedad del Aire -->
@@ -173,24 +213,24 @@
           <div class="summary-icon-box icon-air">
             <i class="ph-fill ph-wind"></i>
           </div>
-          <span id="home-badge-air" class="health-badge badge-optimal">Óptimo</span>
+          <span id="home-badge-air" class="health-badge badge-warning">Sin datos</span>
         </div>
         <p class="summary-metric-label">Humedad del Aire</p>
         <p id="home-val-air" class="summary-metric-value">--%</p>
-        <p id="home-target-air" class="summary-metric-target">Rango ideal: 50% - 75%</p>
+        <p id="home-target-air" class="summary-metric-target">Consultando dbo.parametros...</p>
       </article>
 
-      <!-- Clima Actual -->
+      <!-- KPI Base de Datos 24h -->
       <article class="card-base">
         <div class="summary-metric-top">
-          <div class="summary-icon-box icon-weather">
-            <i id="home-weather-icon" class="ph-fill ph-cloud-sun"></i>
+          <div class="summary-icon-box icon-kpi">
+            <i class="ph-fill ph-database"></i>
           </div>
-          <span class="health-badge badge-optimal">Estación Local</span>
+          <span id="home-badge-kpi-alerts" class="health-badge badge-optimal">0 alertas 24h</span>
         </div>
-        <p class="summary-metric-label">Clima Actual</p>
-        <p id="home-val-weather" class="summary-metric-value">--</p>
-        <p id="home-sub-weather" class="summary-metric-target">Pronóstico no conectado</p>
+        <p class="summary-metric-label">Lecturas Guardadas (24h)</p>
+        <p id="home-val-kpi-readings" class="summary-metric-value">0</p>
+        <p id="home-sub-kpi" class="summary-metric-target">Promedio suelo 24h: -- · ADC: --</p>
       </article>
     </section>
 
@@ -198,7 +238,7 @@
     <div class="section-header">
       <h2 class="section-title">
         <i class="ph-fill ph-compass"></i>
-        <span>Herramientas de Control Agrícola</span>
+        <span>Herramientas de Monitoreo Agrícola</span>
       </h2>
     </div>
 
@@ -208,9 +248,9 @@
           <i class="ph-fill ph-chart-bar"></i>
         </div>
         <div class="module-card-body">
-          <h3>Dashboard y Gráficas Históricas</h3>
+          <h3>Dashboard de Alertas y Gráficas Históricas</h3>
           <p>
-            Consulta las gráficas de humedad y temperatura con registros de la base de datos y verifica las mediciones recibidas del nodo ESP32.
+            Analiza la evolución de humedad del suelo, humedad del aire y temperatura directamente desde los registros almacenados en SQL Server.
           </p>
           <a href="./pages/dashboard.html" class="btn btn-primary">
             <i class="ph ph-arrow-right"></i>
@@ -226,10 +266,10 @@
         <div class="module-card-body">
           <h3>Bitácora y Tabla de Registros</h3>
           <p>
-            Explora la tabla de registros almacenados en SQL Server (`dbo.registros`), filtra por estado de alerta y exporta los datos en CSV.
+            Consulta la tabla de registros guardados en SQL Server (dbo.registros), filtra por alertas de riego y exporta la información a CSV.
           </p>
           <a href="./pages/registros.html" class="btn btn-water">
-            <i class="ph ph-list-Bullets"></i>
+            <i class="ph ph-list-bullets"></i>
             <span>Consultar Tabla de Registros</span>
           </a>
         </div>
@@ -249,8 +289,8 @@
   <!-- Pie de Página -->
   <footer class="site-footer">
     <div class="footer-inner">
-      <span><strong>Watheo IoT</strong> — Sistema de Monitoreo Agrícola y Riego Automatizado</span>
-      <span class="footer-badge">Arquitectura Desacoplada (Frontend / Backend / Sensores)</span>
+      <span><strong>Watheo IoT</strong> — Sistema de Monitoreo Agrícola y Alertas de Riego</span>
+      <span class="footer-badge">Datos en tiempo real desde SQL Server</span>
     </div>
   </footer>
 

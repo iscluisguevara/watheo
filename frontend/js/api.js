@@ -1,10 +1,13 @@
 /**
  * ============================================================================
- * WATHEO - Cliente API en Tiempo Real (/frontend/js/api.js)
+ * WATHEO - Cliente API de Base de Datos (/frontend/js/api.js)
  * ============================================================================
- * Gestiona la comunicación con el backend desacoplado (`/backend/api/*`),
- * sincronización periódica de telemetría, historial y consulta de la tabla
- * de registros (`dbo.registros`).
+ * Consume exclusivamente datos reales desde SQL Server:
+ *   - GET  /backend/api/monitoreo.php  (última lectura, alertas y KPIs 24h)
+ *   - GET  /backend/api/historial.php  (series históricas para gráficas)
+ *   - GET  /backend/api/parametros.php (catálogo de plantas: Sorgo, Maíz, Naranjo, Caña)
+ *   - POST /backend/api/parametros.php (guardar planta seleccionada en SQL Server)
+ *   - GET  /backend/api/registros.php  (tabla de registros y bitácora)
  */
 
 (function (window) {
@@ -13,10 +16,12 @@
   const cfg = window.WatheoConfig || {
     POLL_INTERVAL_MS: 10000,
     DEFAULT_DEVICE_CODE: 'WATHEO-001',
+    DEFAULT_HISTORY_PERIOD: '24h',
     endpoints: {
       monitoreo: '../backend/api/monitoreo.php',
       historial: '../backend/api/historial.php',
-      registros: '../backend/api/registros.php'
+      registros: '../backend/api/registros.php',
+      parametros: '../backend/api/parametros.php'
     }
   };
 
@@ -25,14 +30,13 @@
 
   let payload = null;
   let allDevices = [];
+  let cropCatalog = [];
+  let activePeriod = cfg.DEFAULT_HISTORY_PERIOD || '24h';
   let lastError = null;
   let lastFetchSuccess = null;
-  let historyBucket = [];
-  let historySource = 'local';
   let lastAgeSeconds = null;
-  const timestampsSeen = new Set();
 
-  function number(value) {
+  function toNumber(value) {
     if (value === null || value === undefined || value === '') return null;
     const v = Number(value);
     return Number.isFinite(v) ? v : null;
@@ -47,99 +51,105 @@
   }
 
   function buildThresholds(row) {
-    const min = number(row.humedad_suelo_minima) ?? 35;
-    const max = number(row.humedad_suelo_maxima) ?? 75;
-    const low = Math.min(min, max);
-    const high = Math.max(min, max);
+    const soilMin = toNumber(row.humedad_suelo_minima);
+    const soilMax = toNumber(row.humedad_suelo_maxima);
+    const airMin  = toNumber(row.humedad_aire_minima);
+    const airMax  = toNumber(row.humedad_aire_maxima);
+    const tempMin = toNumber(row.temperatura_aire_minima);
+    const tempMax = toNumber(row.temperatura_aire_maxima);
+
     return {
-      soilMoisture: {
-        unit: '%',
-        criticalLow: low - 0.01,
-        optimalMin: low,
-        optimalMax: high,
-        criticalHigh: high + 0.01,
-        optimalLabel: `${low}% - ${high}%`
-      },
-      ambientTemp: {
-        unit: '°C',
-        criticalLow: 12,
-        optimalMin: 18,
-        optimalMax: 28,
-        criticalHigh: 32,
-        optimalLabel: '18°C - 28°C (referencia)'
-      },
-      airHumidity: {
-        unit: '%',
-        criticalLow: 35,
-        optimalMin: 50,
-        optimalMax: 75,
-        criticalHigh: 88,
-        optimalLabel: '50% - 75% (referencia)'
-      }
+      soilMoisture:
+        soilMin !== null && soilMax !== null
+          ? {
+              unit: '%',
+              criticalLow: soilMin - 0.01,
+              optimalMin: soilMin,
+              optimalMax: soilMax,
+              criticalHigh: soilMax + 0.01,
+              optimalLabel: `${soilMin}% - ${soilMax}%`
+            }
+          : null,
+      airHumidity:
+        airMin !== null && airMax !== null
+          ? {
+              unit: '%',
+              criticalLow: Math.max(0, airMin - 10),
+              optimalMin: airMin,
+              optimalMax: airMax,
+              criticalHigh: Math.min(100, airMax + 10),
+              optimalLabel: `${airMin}% - ${airMax}%`
+            }
+          : null,
+      ambientTemp:
+        tempMin !== null && tempMax !== null
+          ? {
+              unit: '°C',
+              criticalLow: tempMin - 4,
+              optimalMin: tempMin,
+              optimalMax: tempMax,
+              criticalHigh: tempMax + 4,
+              optimalLabel: `${tempMin}°C - ${tempMax}°C`
+            }
+          : null
     };
   }
 
-  function addLocalHistory(stamp, soil, temp, air) {
-    const key = String(stamp ?? 'no-date');
-    if (timestampsSeen.has(key)) return;
-    timestampsSeen.add(key);
-    historyBucket.push({ label: key.slice(11, 16), soil, temp, air });
-    if (historyBucket.length > 48) historyBucket.shift();
+  function formatHistoryLabel(iso, periodo) {
+    const str = String(iso || '');
+    const m = str.match(/^\d{4}-(\d{2})-(\d{2})[T ](\d{2}):(\d{2})/);
+    if (!m) return str.slice(11, 16) || str;
+    return periodo === '24h' ? `${m[3]}:${m[4]}` : `${m[2]}/${m[1]} ${m[3]}h`;
   }
 
-  function createHistory(rows) {
+  function createHistory(rows, periodo) {
     return {
-      labels: rows.map(x => x.label),
-      soilMoistureSeries: rows.map(x => x.soil),
-      ambientTempSeries: rows.map(x => x.temp),
-      airHumiditySeries: rows.map(x => x.air)
+      periodo: periodo,
+      labels: rows.map(x => formatHistoryLabel(x.fecha_hora, periodo)),
+      soilMoistureSeries: rows.map(x => toNumber(x.humedad_suelo)),
+      ambientTempSeries: rows.map(x => toNumber(x.temperatura_aire)),
+      airHumiditySeries: rows.map(x => toNumber(x.humedad_aire))
     };
   }
 
-  function makePayload(row) {
-    const soil = number(row.humedad_actual);
-    const temp = number(row.temperatura_aire);
-    const air = number(row.humedad_aire);
-    if (
-      soil === null ||
-      temp === null ||
-      air === null ||
-      soil < 0 ||
-      soil > 100 ||
-      air < 0 ||
-      air > 100
-    ) {
-      throw new Error('El dispositivo no tiene mediciones válidas todavía.');
-    }
-    const stamp = row.ultima_lectura;
-    addLocalHistory(stamp, soil, temp, air);
+  function makePayload(row, historyData) {
+    const soil = toNumber(row.humedad_actual);
+    const temp = toNumber(row.temperatura_aire);
+    const air  = toNumber(row.humedad_aire);
+    const adc  = toNumber(row.valor_adc);
+    const kpisRaw = row.kpis || {};
+
     return {
-      scenarioKey: 'real',
       thresholds: buildThresholds(row),
       data: {
-        deviceId: row.codigo_dispositivo || 'Dispositivo',
-        plotName: row.region || 'Parcela',
-        cropType: row.planta || 'Planta',
-        lastReadingISO: dateString(stamp),
+        deviceId: row.codigo_dispositivo || DEVICE_PREFERRED,
+        plotName: row.region || 'Parcela Principal',
+        parametroId: toNumber(row.parametro_id),
+        plantKey: row.clave_planta || '',
+        cropType: row.planta || 'Sin asignar',
+        cropDescription: row.descripcion_planta || '',
+        lastReadingISO: dateString(row.ultima_lectura),
+        secondsWithoutReading: toNumber(row.segundos_sin_datos),
+        hasReading: soil !== null && temp !== null && air !== null,
         sensors: {
           soilMoisture: soil,
           ambientTemperature: temp,
-          airHumidity: air
+          airHumidity: air,
+          valorAdc: adc
         },
-        weather: {
-          conditionCode: 'unknown',
-          description: 'Sin datos meteorológicos externos',
-          rainProbability: null,
-          windSpeedKmh: null,
-          uvIndexLabel: 'No disponible'
+        irrigationAlert: {
+          statusLabel: row.estado_humedad || 'Sin lecturas',
+          message: row.alerta_riego || 'Esperando lecturas de los sensores',
+          level: row.nivel_alerta || 'SIN_DATOS'
         },
-        irrigationRelay: {
-          isOn: null,
-          mode: 'Sin telemetría de relé',
-          flowRateLpm: null,
-          lastWateringSummary: 'Estado del riego no disponible en el backend'
+        kpis: {
+          totalReadings24h: toNumber(kpisRaw.total_lecturas_24h) ?? 0,
+          irrigationAlerts24h: toNumber(kpisRaw.alertas_riego_24h) ?? 0,
+          avgSoil24h: toNumber(kpisRaw.promedio_suelo_24h),
+          avgTemp24h: toNumber(kpisRaw.promedio_temperatura_24h),
+          avgAir24h: toNumber(kpisRaw.promedio_aire_24h)
         },
-        history24h: createHistory(historyBucket)
+        history: historyData || createHistory([], activePeriod)
       }
     };
   }
@@ -153,35 +163,77 @@
       bar.setAttribute('aria-live', 'polite');
       document.body.prepend(bar);
     }
+
     const failed = Boolean(lastError);
     let message = failed
       ? `Sin conexión con SQL Server / API: ${lastError}`
-      : 'Consultando mediciones reales...';
+      : 'Consultando mediciones desde SQL Server...';
 
     if (!failed && payload) {
       const t = payload.data.lastReadingISO;
-      if (lastAgeSeconds !== null && lastAgeSeconds > 120) {
-        message = `⚠ Sin lecturas nuevas desde hace ${Math.round(lastAgeSeconds / 60)} min · Dispositivo ${payload.data.deviceId}`;
+      const crop = payload.data.cropType;
+      if (!payload.data.hasReading) {
+        message = `● Conectado a SQL Server · ${payload.data.deviceId} (${crop}) · En espera de la primera lectura del sensor`;
+      } else if (lastAgeSeconds !== null && lastAgeSeconds > 180) {
+        message = `⚠ Sin lecturas nuevas hace ${Math.round(lastAgeSeconds / 60)} min · ${payload.data.deviceId} (${crop})`;
       } else {
-        message = `● Datos de SQL Server · ${payload.data.deviceId} · Última lectura: ${t ? t.replace('T', ' ') : 'Sin fecha'}`;
+        message = `● SQL Server conectado · ${payload.data.deviceId} · Cultivo: ${crop} · Última lectura: ${t ? t.replace('T', ' ') : 'Sin fecha'}`;
       }
     }
+
     if (failed && payload) {
-      message += ' · Se muestra última lectura recibida';
+      message += ' · Mostrando último estado recibido';
     }
+
     bar.className =
       'watheo-live-indicator ' +
       (failed ? 'watheo-connection-error' : 'watheo-connection-ok');
     bar.textContent = message;
   }
 
-  async function loadJson(url) {
+  async function loadJson(url, options = {}) {
     const resp = await fetch(url, {
       cache: 'no-store',
-      headers: { Accept: 'application/json' }
+      headers: Object.assign({ Accept: 'application/json' }, options.headers || {}),
+      method: options.method || 'GET',
+      body: options.body
     });
-    if (!resp.ok) throw new Error(`HTTP ${resp.status} en ${url}`);
-    return await resp.json();
+    const data = await resp.json().catch(() => null);
+    if (!resp.ok) {
+      const msg = (data && data.error) ? data.error : `HTTP ${resp.status} en ${url}`;
+      throw new Error(msg);
+    }
+    return data;
+  }
+
+  async function fetchParametros(codigoDispositivo) {
+    const code = codigoDispositivo || (payload && payload.data.deviceId) || DEVICE_PREFERRED;
+    const url = cfg.endpoints.parametros + '?codigo_dispositivo=' + encodeURIComponent(code);
+    const resp = await loadJson(url);
+    if (Array.isArray(resp.parametros)) {
+      cropCatalog = resp.parametros;
+    }
+    return resp;
+  }
+
+  async function selectPlant(clavePlanta, codigoDispositivo) {
+    const code = codigoDispositivo || (payload && payload.data.deviceId) || DEVICE_PREFERRED;
+    const resp = await loadJson(cfg.endpoints.parametros, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        codigo_dispositivo: code,
+        clave_planta: clavePlanta
+      })
+    });
+    await refresh();
+    return resp;
+  }
+
+  async function setHistoryPeriod(periodo) {
+    if (!['24h', '7d', '30d'].includes(periodo)) return;
+    activePeriod = periodo;
+    await refresh();
   }
 
   async function refresh() {
@@ -193,69 +245,66 @@
         ? raw.dispositivos
         : [];
 
-      if (!rows.length) throw new Error('No hay dispositivos registrados');
-      allDevices = rows;
+      if (!rows.length) {
+        throw new Error('No hay dispositivos activos registrados en dbo.dispositivos');
+      }
 
+      allDevices = rows;
       const current =
         rows.find(r => r.codigo_dispositivo === DEVICE_PREFERRED) || rows[0];
-      const fresh = makePayload(current);
-      payload = fresh;
-      lastError = null;
-      lastAgeSeconds = null;
-      lastFetchSuccess = new Date();
 
-      try {
-        const histUrl =
-          cfg.endpoints.historial +
-          '?codigo_dispositivo=' +
-          encodeURIComponent(fresh.data.deviceId) +
-          '&periodo=24h';
-        const hist = await loadJson(histUrl);
+      // Consultar historial real de SQL Server y catálogo de plantas en paralelo
+      const histUrl =
+        cfg.endpoints.historial +
+        '?codigo_dispositivo=' +
+        encodeURIComponent(current.codigo_dispositivo) +
+        '&periodo=' +
+        encodeURIComponent(activePeriod);
 
+      const [histRes, paramRes] = await Promise.allSettled([
+        loadJson(histUrl),
+        fetchParametros(current.codigo_dispositivo)
+      ]);
+
+      let historyObj = createHistory([], activePeriod);
+      if (histRes.status === 'fulfilled' && histRes.value) {
+        const hist = histRes.value;
         if (Array.isArray(hist.lecturas)) {
-          const minimum = number(hist.humedad_suelo_minima);
-          const maximum = number(hist.humedad_suelo_maxima);
-          if (minimum !== null && maximum !== null && minimum <= maximum) {
-            fresh.thresholds = buildThresholds({
-              humedad_suelo_minima: minimum,
-              humedad_suelo_maxima: maximum
-            });
-          }
-
-          const points = hist.lecturas.map(r => ({
-            label: String(r.fecha_hora || '').slice(11, 16),
-            soil: number(r.humedad_suelo),
-            temp: number(r.temperatura_aire),
-            air: number(r.humedad_aire)
-          }));
-
-          if (points.length) {
-            historySource = 'sql';
-            payload.data.history24h = createHistory(points);
-          } else {
-            historySource = 'local';
-          }
-          lastAgeSeconds = number(hist.segundos_sin_datos);
+          historyObj = createHistory(hist.lecturas, activePeriod);
         }
-      } catch (e) {
-        historySource = 'local';
-        lastAgeSeconds = null;
+        if (toNumber(hist.segundos_sin_datos) !== null) {
+          lastAgeSeconds = toNumber(hist.segundos_sin_datos);
+        } else {
+          lastAgeSeconds = toNumber(current.segundos_sin_datos);
+        }
+      } else {
+        lastAgeSeconds = toNumber(current.segundos_sin_datos);
       }
+
+      if (paramRes.status === 'fulfilled' && paramRes.value && Array.isArray(paramRes.value.parametros)) {
+        cropCatalog = paramRes.value.parametros;
+      }
+
+      payload = makePayload(current, historyObj);
+      lastError = null;
+      lastFetchSuccess = new Date();
 
       updateStatus();
       window.dispatchEvent(
-        new CustomEvent('watheo:updated', { detail: { source: historySource } })
+        new CustomEvent('watheo:updated', {
+          detail: {
+            periodo: activePeriod,
+            catalogCount: cropCatalog.length
+          }
+        })
       );
     } catch (e) {
-      lastError = e.message || 'Error desconocido';
+      lastError = e.message || 'Error de conexión con la base de datos';
       updateStatus();
       window.dispatchEvent(new Event('watheo:error'));
     }
   }
 
-  /**
-   * Consulta la tabla de registros (`dbo.registros`) en el backend.
-   */
   async function fetchRegistros(filtros = {}) {
     const params = new URLSearchParams();
     if (filtros.codigo_dispositivo) {
@@ -272,69 +321,85 @@
     return await loadJson(url);
   }
 
-  function getSensorData() {
-    return payload;
-  }
-
-  function getAllDevices() {
-    return allDevices;
-  }
-
-  function noPhysicalControl() {
-    return payload;
-  }
-
   function assistantAnswer(question) {
     if (!payload) {
-      return 'Todavía no tengo datos reales del ESP32. Revisa la conexión con el backend.';
+      return 'Todavía no hay conexión con la base de datos SQL Server. Verifica que el backend esté activo.';
     }
     const d = payload.data;
     const s = d.sensors;
+    const t = payload.thresholds;
     const v = String(question).toLowerCase();
-    const low = payload.thresholds.soilMoisture.optimalMin;
-    const high = payload.thresholds.soilMoisture.optimalMax;
 
-    if (v.includes('clima') || v.includes('lluvia') || v === 'q_weather_forecast') {
-      return `Puedo confirmar temperatura de ${fmt(s.ambientTemperature)} °C y humedad ambiental de ${fmt(s.airHumidity)} %, pero no hay pronóstico meteorológico integrado.`;
+    if (!d.hasReading) {
+      return `El cultivo activo es ${d.cropType} (${d.deviceId}), pero aún no se han recibido mediciones del ESP32 en SQL Server.`;
     }
-    if (v.includes('relé') || v.includes('rele') || v.includes('bomba') || v === 'q_relay_info') {
-      return 'El backend no reporta el estado físico del relé ni permite encender la bomba desde la web.';
+
+    const soilMin = t.soilMoisture ? t.soilMoisture.optimalMin : null;
+    const soilMax = t.soilMoisture ? t.soilMoisture.optimalMax : null;
+    const airMin  = t.airHumidity ? t.airHumidity.optimalMin : null;
+    const airMax  = t.airHumidity ? t.airHumidity.optimalMax : null;
+    const tempMin = t.ambientTemp ? t.ambientTemp.optimalMin : null;
+    const tempMax = t.ambientTemp ? t.ambientTemp.optimalMax : null;
+
+    if (v.includes('parametro') || v.includes('parámetro') || v.includes('planta') || v.includes('cultivo') || v === 'q_crop_params') {
+      return `Planta seleccionada en base de datos: ${d.cropType}. Parámetros óptimos (dbo.parametros): Humedad del suelo ${soilMin}% - ${soilMax}%, Humedad del aire ${airMin}% - ${airMax}% y Temperatura ${tempMin}°C - ${tempMax}°C.`;
     }
-    if (v.includes('temperatura') || v.includes('calor') || v === 'q_temp_impact') {
-      return `La temperatura medida es ${fmt(s.ambientTemperature)} °C y la humedad del aire ${fmt(s.airHumidity)} %. Para evaluar sus efectos es necesario considerar el cultivo.`;
+
+    if (v.includes('riego') || v.includes('regar') || v.includes('alerta') || v === 'q_irrigation_alert') {
+      if (soilMin !== null && s.soilMoisture < soilMin) {
+        return `ALERTA DE RIEGO: El cultivo de ${d.cropType} necesita regarse. La humedad del suelo está en ${fmt(s.soilMoisture)}%, por debajo del mínimo configurado (${soilMin}%).`;
+      }
+      if (soilMax !== null && s.soilMoisture > soilMax) {
+        return `ALERTA DE EXCESO DE HUMEDAD: Evita regar el cultivo de ${d.cropType}. La humedad del suelo es ${fmt(s.soilMoisture)}%, superior al máximo permitido (${soilMax}%).`;
+      }
+      return `Sin alertas de riego: el cultivo de ${d.cropType} tiene una humedad de suelo óptima (${fmt(s.soilMoisture)}%, rango ${soilMin}% - ${soilMax}%).`;
     }
-    if (v.includes('riego') || v.includes('regar') || v === 'q_should_water') {
-      return s.soilMoisture < low
-        ? `La humedad del suelo es ${fmt(s.soilMoisture)} %, menor que el mínimo configurado (${low} %). Conviene revisar el riego; esta página no puede encender la bomba.`
-        : s.soilMoisture > high
-        ? `La humedad del suelo es ${fmt(s.soilMoisture)} %, superior al máximo configurado (${high} %). Evita regar hasta verificar la condición.`
-        : `La humedad del suelo es ${fmt(s.soilMoisture)} %, dentro del rango configurado (${low} a ${high} %).`;
+
+    if (v.includes('temperatura') || v.includes('calor') || v.includes('aire') || v === 'q_env_status') {
+      const tempAlert =
+        tempMin !== null && s.ambientTemperature < tempMin
+          ? 'por debajo del mínimo ideal'
+          : tempMax !== null && s.ambientTemperature > tempMax
+          ? 'por encima del máximo ideal'
+          : 'dentro del rango óptimo';
+      const airAlert =
+        airMin !== null && s.airHumidity < airMin
+          ? 'baja para este cultivo'
+          : airMax !== null && s.airHumidity > airMax
+          ? 'alta para este cultivo'
+          : 'dentro del rango óptimo';
+      return `Condiciones ambientales para ${d.cropType}: temperatura en ${fmt(s.ambientTemperature)} °C (${tempAlert}, ideal ${tempMin}°C - ${tempMax}°C) y humedad del aire en ${fmt(s.airHumidity)} % (${airAlert}, ideal ${airMin}% - ${airMax}%).`;
     }
-    if (v.includes('humedad') || v.includes('suelo') || v === 'q_status') {
-      return `La última lectura del suelo es ${fmt(s.soilMoisture)} %. Rango configurado: ${low} a ${high} %. Lectura del dispositivo ${d.deviceId}.`;
+
+    if (v.includes('humedad') || v.includes('suelo') || v.includes('tierra') || v === 'q_soil_status') {
+      return `La humedad del suelo para ${d.cropType} es de ${fmt(s.soilMoisture)}% (valor ADC: ${s.valorAdc ?? 'N/D'}). Rango de la tabla parametros: ${soilMin}% - ${soilMax}%. Estado: ${d.irrigationAlert.message}.`;
     }
-    return `Lecturas reales de ${d.deviceId}: suelo ${fmt(s.soilMoisture)} %, aire ${fmt(s.airHumidity)} % y temperatura ${fmt(s.ambientTemperature)} °C. Puedo explicar la humedad, temperatura y recomendaciones de riego.`;
+
+    if (v.includes('resumen') || v.includes('kpi') || v.includes('estadistica') || v === 'q_kpi_summary') {
+      return `Resumen de las últimas 24 h en SQL Server (${d.deviceId} - ${d.cropType}): ${d.kpis.totalReadings24h} lecturas guardadas, ${d.kpis.irrigationAlerts24h} alerta(s) de riego y humedad promedio del suelo de ${d.kpis.avgSoil24h != null ? d.kpis.avgSoil24h + '%' : 'sin datos'}.`;
+    }
+
+    return `Lecturas reales de ${d.deviceId} (${d.cropType}): suelo ${fmt(s.soilMoisture)}%, aire ${fmt(s.airHumidity)}% y temperatura ${fmt(s.ambientTemperature)}°C. Estado de riego: ${d.irrigationAlert.message}.`;
   }
 
-  const apiPublica = {
-    getSensorData,
-    getAllDevices,
+  window.WatheoApi = {
+    getSensorData: () => payload,
+    getAllDevices: () => allDevices,
+    getCropCatalog: () => cropCatalog,
+    getActivePeriod: () => activePeriod,
+    setHistoryPeriod,
+    fetchParametros,
+    selectPlant,
     fetchRegistros,
-    getActiveScenarioKey: () => 'real',
-    setActiveScenarioKey: noPhysicalControl,
-    setManualRelayOverride: noPhysicalControl,
     getPresetQuestions: () => [
-      { id: 'q_status', question: '¿Cómo está la humedad del suelo?', icon: 'ph-drop-half-bottom' },
-      { id: 'q_should_water', question: '¿Debo regar ahora?', icon: 'ph-shower' },
-      { id: 'q_temp_impact', question: '¿Cómo está la temperatura?', icon: 'ph-thermometer-hot' },
-      { id: 'q_weather_forecast', question: '¿Hay pronóstico de lluvia?', icon: 'ph-cloud-sun' },
-      { id: 'q_relay_info', question: '¿Está encendida la bomba?', icon: 'ph-power' }
+      { id: 'q_irrigation_alert', question: '¿Mi cultivo necesita regarse?', icon: 'ph-warning-circle' },
+      { id: 'q_soil_status', question: '¿Cómo está la humedad del suelo?', icon: 'ph-drop-half-bottom' },
+      { id: 'q_crop_params', question: '¿Cuáles son los parámetros de mi planta?', icon: 'ph-plant' },
+      { id: 'q_env_status', question: '¿Cómo está la humedad del aire y temperatura?', icon: 'ph-thermometer-hot' },
+      { id: 'q_kpi_summary', question: 'Resumen de lecturas y alertas (24h)', icon: 'ph-chart-bar' }
     ],
     generateAssistantReply: assistantAnswer
   };
-
-  window.WatheoApi = apiPublica;
-  window.WatheoMockApi = apiPublica;
 
   window.WatheoLiveStatus = {
     get connected() {
@@ -345,9 +410,6 @@
     },
     get lastFetch() {
       return lastFetchSuccess;
-    },
-    get historySource() {
-      return historySource;
     },
     refresh
   };

@@ -8,10 +8,11 @@ declare(strict_types=1);
 
 require_once __DIR__ . '/../config/cors.php';
 require_once __DIR__ . '/../config/database.php';
+require_once __DIR__ . '/../database/bootstrap.php';
 
 configurarCabecerasApi(['GET']);
 
-$codigo = trim((string)($_GET['codigo_dispositivo'] ?? 'WATHEO-001'));
+$codigo  = trim((string)($_GET['codigo_dispositivo'] ?? 'WATHEO-001'));
 $periodo = (string)($_GET['periodo'] ?? '24h');
 
 if (!preg_match('/^[A-Za-z0-9_-]{1,60}$/D', $codigo)) {
@@ -36,7 +37,9 @@ if (!isset($configPeriodos[$periodo])) {
 
 try {
     $db = conectarBD();
-    $horas = $configPeriodos[$periodo]['horas'];
+    asegurarEsquemaBase($db);
+
+    $horas   = $configPeriodos[$periodo]['horas'];
     $minutos = $configPeriodos[$periodo]['minutos'];
 
     $bucket = "DATEADD(MINUTE, (DATEDIFF(MINUTE, CONVERT(datetime2,'20000101'), t.fecha_hora) / $minutos) * $minutos, CONVERT(datetime2,'20000101'))";
@@ -68,36 +71,79 @@ try {
         ];
     }, $filas);
 
-    $stmtAntiguedad = $db->prepare("
-        SELECT TOP (1)
-            c.humedad_suelo_minima AS minimo,
-            c.humedad_suelo_maxima AS maximo,
-            DATEDIFF(SECOND, ultimo.fecha_hora, SYSDATETIME()) AS segundos
-        FROM dbo.dispositivos d
-        INNER JOIN dbo.cultivos c ON c.id_cultivo = d.cultivo_id
-        OUTER APPLY (
-            SELECT TOP (1) t.fecha_hora
-            FROM dbo.telemetria_sensores t
-            WHERE t.dispositivo_id = d.id
-            ORDER BY t.fecha_hora DESC, t.id DESC
-        ) ultimo
-        WHERE d.codigo_dispositivo = :codigo
-    ");
+    $tieneParametros = (bool)$db->query(
+        "SELECT CASE WHEN OBJECT_ID(N'dbo.parametros', N'U') IS NOT NULL AND COL_LENGTH('dbo.dispositivos', 'parametro_id') IS NOT NULL THEN 1 ELSE 0 END"
+    )->fetchColumn();
+
+    if ($tieneParametros) {
+        $sqlMeta = "
+            SELECT TOP (1)
+                ISNULL(p.clave_planta, 'maiz') AS clave_planta,
+                COALESCE(p.nombre_planta, c.nombre, N'Maíz') AS planta,
+                COALESCE(p.humedad_suelo_minima, c.humedad_suelo_minima, 45.00) AS suelo_min,
+                COALESCE(p.humedad_suelo_maxima, c.humedad_suelo_maxima, 75.00) AS suelo_max,
+                ISNULL(p.humedad_aire_minima, 50.00) AS aire_min,
+                ISNULL(p.humedad_aire_maxima, 75.00) AS aire_max,
+                ISNULL(p.temperatura_aire_minima, 18.00) AS temp_min,
+                ISNULL(p.temperatura_aire_maxima, 30.00) AS temp_max,
+                DATEDIFF(SECOND, ultimo.fecha_hora, SYSDATETIME()) AS segundos
+            FROM dbo.dispositivos d
+            LEFT JOIN dbo.parametros p ON p.id_parametro = d.parametro_id
+            LEFT JOIN dbo.cultivos c ON c.id_cultivo = d.cultivo_id
+            OUTER APPLY (
+                SELECT TOP (1) t.fecha_hora
+                FROM dbo.telemetria_sensores t
+                WHERE t.dispositivo_id = d.id
+                ORDER BY t.fecha_hora DESC, t.id DESC
+            ) ultimo
+            WHERE d.codigo_dispositivo = :codigo
+        ";
+    } else {
+        $sqlMeta = "
+            SELECT TOP (1)
+                'maiz' AS clave_planta,
+                ISNULL(c.nombre, N'Maíz') AS planta,
+                c.humedad_suelo_minima AS suelo_min,
+                c.humedad_suelo_maxima AS suelo_max,
+                50.00 AS aire_min,
+                75.00 AS aire_max,
+                18.00 AS temp_min,
+                30.00 AS temp_max,
+                DATEDIFF(SECOND, ultimo.fecha_hora, SYSDATETIME()) AS segundos
+            FROM dbo.dispositivos d
+            LEFT JOIN dbo.cultivos c ON c.id_cultivo = d.cultivo_id
+            OUTER APPLY (
+                SELECT TOP (1) t.fecha_hora
+                FROM dbo.telemetria_sensores t
+                WHERE t.dispositivo_id = d.id
+                ORDER BY t.fecha_hora DESC, t.id DESC
+            ) ultimo
+            WHERE d.codigo_dispositivo = :codigo
+        ";
+    }
+
+    $stmtAntiguedad = $db->prepare($sqlMeta);
     $stmtAntiguedad->execute([':codigo' => $codigo]);
-    $detalle = $stmtAntiguedad->fetch(PDO::FETCH_ASSOC) ?: [];
+    $detalle  = $stmtAntiguedad->fetch(PDO::FETCH_ASSOC) ?: [];
     $segundos = $detalle['segundos'] ?? null;
 
     responderJson(200, [
-        'ok'                   => true,
-        'proyecto'             => 'WATHEO',
-        'codigo_dispositivo'   => $codigo,
-        'periodo'              => $periodo,
-        'intervalo_minutos'    => $minutos,
-        'segundos_sin_datos'   => $segundos === null ? null : max(0, (int)$segundos),
-        'humedad_suelo_minima' => isset($detalle['minimo']) ? (float)$detalle['minimo'] : null,
-        'humedad_suelo_maxima' => isset($detalle['maximo']) ? (float)$detalle['maximo'] : null,
-        'total'                => count($lecturas),
-        'lecturas'             => $lecturas,
+        'ok'                      => true,
+        'proyecto'                => 'WATHEO',
+        'codigo_dispositivo'      => $codigo,
+        'clave_planta'            => (string)($detalle['clave_planta'] ?? 'maiz'),
+        'planta'                  => (string)($detalle['planta'] ?? 'Maíz'),
+        'periodo'                 => $periodo,
+        'intervalo_minutos'       => $minutos,
+        'segundos_sin_datos'      => $segundos === null ? null : max(0, (int)$segundos),
+        'humedad_suelo_minima'    => isset($detalle['suelo_min']) ? (float)$detalle['suelo_min'] : null,
+        'humedad_suelo_maxima'    => isset($detalle['suelo_max']) ? (float)$detalle['suelo_max'] : null,
+        'humedad_aire_minima'     => isset($detalle['aire_min']) ? (float)$detalle['aire_min'] : null,
+        'humedad_aire_maxima'     => isset($detalle['aire_max']) ? (float)$detalle['aire_max'] : null,
+        'temperatura_aire_minima' => isset($detalle['temp_min']) ? (float)$detalle['temp_min'] : null,
+        'temperatura_aire_maxima' => isset($detalle['temp_max']) ? (float)$detalle['temp_max'] : null,
+        'total'                   => count($lecturas),
+        'lecturas'                => $lecturas,
     ]);
 } catch (Throwable $error) {
     error_log('[WATHEO api/historial] ' . $error->getMessage());
